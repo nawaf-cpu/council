@@ -437,6 +437,7 @@ function doGet() {
     const STORAGE_RECORDS = 'council_ga_votes_v1';
     const STORAGE_QR_URL = 'council_ga_qr_url_v1';
     const STORAGE_SYNC_URL = 'council_ga_sync_url_v1';
+    const DEFAULT_SYNC_URL = 'https://script.google.com/macros/s/AKfycbxGfh2y6w_EwxOYNU8yUoUC_ExsOKbe6HdH43oR89OHDuThZF7GDez6XGorCeSClVyi/exec';
 
     const LocalQRGenerator = (() => {
       function renderToContainer(container, text) {
@@ -1135,7 +1136,10 @@ function doGet() {
     el.clearSyncBtn.addEventListener('click', () => {
       state.syncUrl = '';
       el.syncUrlInput.value = '';
-      try { localStorage.removeItem(STORAGE_SYNC_URL); } catch (_) {}
+      try {
+        localStorage.removeItem(STORAGE_SYNC_URL);
+        localStorage.setItem(STORAGE_SYNC_URL, '__DISABLED__');
+      } catch (_) {}
       state.qrUrl = buildDefaultVoteUrl('');
       try { localStorage.setItem(STORAGE_QR_URL, state.qrUrl); } catch (_) {}
       refreshQr();
@@ -1154,7 +1158,16 @@ function doGet() {
         state.syncUrl = querySync;
         try { localStorage.setItem(STORAGE_SYNC_URL, querySync); } catch (_) {}
       } else {
-        try { state.syncUrl = (localStorage.getItem(STORAGE_SYNC_URL) || '').trim(); } catch (_) {}
+        let savedSync = '';
+        try { savedSync = (localStorage.getItem(STORAGE_SYNC_URL) || '').trim(); } catch (_) {}
+        if (savedSync === '__DISABLED__') {
+          state.syncUrl = '';
+        } else if (savedSync && /^https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]+\/exec$/i.test(savedSync)) {
+          state.syncUrl = savedSync;
+        } else {
+          state.syncUrl = DEFAULT_SYNC_URL;
+          try { localStorage.setItem(STORAGE_SYNC_URL, DEFAULT_SYNC_URL); } catch (_) {}
+        }
       }
 
       if (isVoteMode()) {
@@ -1165,7 +1178,7 @@ function doGet() {
       }
 
       try { state.qrUrl = (localStorage.getItem(STORAGE_QR_URL) || '').trim(); } catch (_) {}
-      if (!state.qrUrl || (querySync && isValidSyncUrl)) {
+      if (!state.qrUrl || (querySync && isValidSyncUrl) || state.syncUrl === DEFAULT_SYNC_URL) {
         state.qrUrl = buildDefaultVoteUrl(state.syncUrl);
       }
 
