@@ -50,6 +50,11 @@
     }
     .presentation-mode #admin-toolbar { display: none !important; }
     .presentation-mode .presentation-exit-pill { display: flex !important; }
+    body.dashboard-locked #dashboard-view {
+      filter: blur(14px);
+      pointer-events: none;
+      user-select: none;
+    }
     #print-report-root { display: none; }
     @media print {
       @page {
@@ -61,7 +66,7 @@
         color: #111827 !important;
         overflow: visible !important;
       }
-      #dashboard-view, #vote-only-view, #qr-modal, #preview-modal, #sync-modal, #toast-banner, #exit-presentation-btn {
+      #dashboard-view, #vote-only-view, #qr-modal, #preview-modal, #sync-modal, #auth-modal, #toast-banner, #exit-presentation-btn {
         display: none !important;
       }
       #print-report-root {
@@ -94,7 +99,7 @@
     ::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.28); border-radius: 9999px; }
   </style>
 </head>
-<body>
+<body class="dashboard-locked">
 
   <div id="toast-banner" class="fixed top-4 left-1/2 -translate-x-1/2 z-50 pointer-events-none opacity-0 transition-all duration-300 -translate-y-3">
     <div class="px-5 py-2.5 rounded-2xl bg-[#1A1440]/95 text-white border border-white/25 shadow-xl text-sm font-bold flex items-center gap-2">
@@ -155,6 +160,9 @@
   <div id="dashboard-view" class="min-h-screen w-full flex flex-col">
     <div id="admin-toolbar" class="px-4 sm:px-8 pt-4 pb-2 flex flex-wrap items-center justify-between gap-2 text-xs sm:text-sm">
       <div class="flex flex-wrap items-center gap-2">
+        <button id="lock-dashboard-btn" type="button" class="px-3.5 py-2 rounded-xl bg-amber-300/25 hover:bg-amber-300/35 border border-amber-200/50 text-amber-100 font-extrabold cursor-pointer transition">
+          قفل لوحة التحكم
+        </button>
         <a id="open-vote-page-btn" href="?vote=1" target="_blank" rel="noopener noreferrer" class="px-3.5 py-2 rounded-xl bg-white/15 hover:bg-white/25 border border-white/20 text-white font-bold transition">
           فتح رابط التصويت
         </a>
@@ -253,6 +261,31 @@
         </div>
       </section>
     </main>
+  </div>
+
+  <!-- نافذة قفل لوحة التحكم بالكامل (تظهر تلقائياً قبل فتح اللوحة) -->
+  <div id="auth-modal" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#0D0A24]/85 backdrop-blur-md">
+    <div class="glass-panel w-full max-w-md rounded-3xl overflow-hidden shadow-2xl">
+      <div class="brand-bar h-2 w-full"></div>
+      <div class="p-6 space-y-4">
+        <div class="text-center space-y-1">
+          <h2 class="font-display text-xl font-extrabold text-white">لوحة التحكم محمية</h2>
+          <p class="text-xs text-cyan-100/85">أدخل اسم المستخدم وكلمة المرور لفتح لوحة التحكم والبيانات.</p>
+        </div>
+        <form id="auth-form" class="space-y-3.5">
+          <div>
+            <label for="auth-user-input" class="block text-xs font-bold text-cyan-100 mb-1">اسم المستخدم</label>
+            <input id="auth-user-input" type="text" required autocomplete="username" placeholder="اسم المستخدم" class="w-full px-3.5 py-2.5 rounded-xl bg-white text-[#231B52] font-bold text-sm focus:outline-none" />
+          </div>
+          <div>
+            <label for="auth-pass-input" class="block text-xs font-bold text-cyan-100 mb-1">كلمة المرور</label>
+            <input id="auth-pass-input" type="password" required autocomplete="current-password" placeholder="كلمة المرور" class="w-full px-3.5 py-2.5 rounded-xl bg-white text-[#231B52] font-bold text-sm focus:outline-none" />
+          </div>
+          <p id="auth-error-msg" class="hidden text-xs font-extrabold text-amber-200 bg-rose-950/65 border border-rose-300/35 rounded-xl px-3 py-2"></p>
+          <button type="submit" class="w-full py-3 rounded-xl bg-white hover:bg-teal-50 text-[#231B52] font-extrabold text-sm cursor-pointer transition">فتح لوحة التحكم</button>
+        </form>
+      </div>
+    </div>
   </div>
 
   <!-- نافذة إعداد الباركود -->
@@ -399,6 +432,12 @@ function doPost(e) {
 
 function extractVote(val) {
   const s = String(val || '').trim();
+  if (s.includes('غير موافق')) return 'غير موافق';
+  if (s.includes('موافق')) return 'موافق';
+  if (s.includes('محايد')) return 'محايد';
+  return s || 'محايد';
+}
+
 function doGet(e) {
   const sheet = SpreadsheetApp.getActiveSpreadsheet().getActiveSheet();
   const rows = sheet.getDataRange().getValues();
@@ -445,10 +484,14 @@ function doGet(e) {
     ];
     const VOTE_OPTIONS = ['موافق', 'غير موافق', 'محايد'];
 
+    const ADMIN_USER = 'nawaf';
+    const ADMIN_PASS = 'cscs202666';
+
     const STORAGE_RECORDS = 'council_ga_votes_v1';
     const STORAGE_QR_URL = 'council_ga_qr_url_v1';
     const STORAGE_SYNC_URL = 'council_ga_sync_url_v1';
     const STORAGE_PRINT_LOGO = 'council_ga_print_logo_v1';
+    const SESSION_ADMIN_OK = 'council_ga_admin_unlocked_v1';
     const DEFAULT_SYNC_URL = 'https://script.google.com/macros/s/AKfycbxGfh2y6w_EwxOYNU8yUoUC_ExsOKbe6HdH43oR89OHDuThZF7GDez6XGorCeSClVyi/exec';
 
     const LocalQRGenerator = (() => {
@@ -583,7 +626,8 @@ function doGet(e) {
       qrUrl: '',
       printLogo: '',
       presentation: false,
-      clearConfirmArmed: false
+      clearConfirmArmed: false,
+      unlocked: false
     };
 
     let toastTimer = null, pollTimer = null, searchTimer = null, activeFetchController = null;
@@ -642,9 +686,30 @@ function doGet(e) {
       appsScriptCode: document.getElementById('apps-script-code'),
       syncStatusDot: document.getElementById('sync-status-dot'),
       syncStatusLabel: document.getElementById('sync-status-label'),
+      lockDashboardBtn: document.getElementById('lock-dashboard-btn'),
+      authModal: document.getElementById('auth-modal'),
+      authForm: document.getElementById('auth-form'),
+      authUserInput: document.getElementById('auth-user-input'),
+      authPassInput: document.getElementById('auth-pass-input'),
+      authErrorMsg: document.getElementById('auth-error-msg'),
       toastBanner: document.getElementById('toast-banner'),
       toastText: document.getElementById('toast-text')
     };
+
+    function applyLockState() {
+      document.body.classList.toggle('dashboard-locked', !state.unlocked);
+      if (state.unlocked) {
+        el.authModal.classList.add('hidden');
+        el.authModal.classList.remove('flex');
+      } else {
+        el.authErrorMsg.classList.add('hidden');
+        el.authUserInput.value = '';
+        el.authPassInput.value = '';
+        el.authModal.classList.remove('hidden');
+        el.authModal.classList.add('flex');
+        el.authUserInput.focus();
+      }
+    }
 
     function showToast(msg) {
       el.toastText.textContent = msg;
@@ -925,6 +990,28 @@ function doGet(e) {
       fetchRemoteVotes(false);
       pollTimer = setInterval(() => fetchRemoteVotes(false), 4000);
     }
+
+    el.authForm.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const user = el.authUserInput.value.trim().toLowerCase();
+      const pass = el.authPassInput.value;
+      if (user === ADMIN_USER && pass === ADMIN_PASS) {
+        state.unlocked = true;
+        try { sessionStorage.setItem(SESSION_ADMIN_OK, '1'); } catch (_) {}
+        applyLockState();
+        showToast('تم فتح لوحة التحكم');
+      } else {
+        el.authErrorMsg.textContent = 'اسم المستخدم أو كلمة المرور غير صحيحة.';
+        el.authErrorMsg.classList.remove('hidden');
+      }
+    });
+
+    el.lockDashboardBtn.addEventListener('click', () => {
+      state.unlocked = false;
+      try { sessionStorage.removeItem(SESSION_ADMIN_OK); } catch (_) {}
+      applyLockState();
+      showToast('تم قفل لوحة التحكم');
+    });
 
     el.guestVoteForm.addEventListener('submit', async (e) => {
       e.preventDefault();
@@ -1262,10 +1349,19 @@ function doGet(e) {
       }
 
       if (isVoteMode()) {
+        document.body.classList.remove('dashboard-locked');
+        el.authModal.classList.add('hidden');
+        el.authModal.classList.remove('flex');
         el.dashboardView.classList.add('hidden');
         el.voteView.classList.remove('hidden');
         el.coopInput.focus();
         return;
+      }
+
+      try {
+        state.unlocked = sessionStorage.getItem(SESSION_ADMIN_OK) === '1';
+      } catch (_) {
+        state.unlocked = false;
       }
 
       try { state.qrUrl = (localStorage.getItem(STORAGE_QR_URL) || '').trim(); } catch (_) {}
@@ -1279,6 +1375,7 @@ function doGet(e) {
       state.records = loadStoredRecords();
       refreshQr();
       render();
+      applyLockState();
       startPolling();
     });
   </script>
