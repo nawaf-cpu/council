@@ -52,6 +52,10 @@
     .presentation-mode .presentation-exit-pill { display: flex !important; }
     #print-report-root { display: none; }
     @media print {
+      @page {
+        size: A4 portrait;
+        margin: 14mm 12mm 14mm 12mm;
+      }
       body {
         background: #FFFFFF !important;
         color: #111827 !important;
@@ -63,7 +67,7 @@
       #print-report-root {
         display: block !important;
         width: 100%;
-        padding: 16px;
+        padding: 0;
         font-family: 'Tajawal', 'Cairo', sans-serif;
         color: #111827;
       }
@@ -163,6 +167,13 @@
         <button id="open-sync-modal-btn" type="button" class="px-3.5 py-2 rounded-xl bg-white/15 hover:bg-white/25 border border-white/25 text-white font-bold cursor-pointer transition flex items-center gap-1.5">
           <span id="sync-status-dot" class="w-2 h-2 rounded-full bg-white/70"></span>
           <span id="sync-status-label">ربط Google Sheet</span>
+        </button>
+        <label class="px-3.5 py-2 rounded-xl bg-white/15 hover:bg-white/25 border border-white/20 text-white font-bold cursor-pointer transition">
+          <span>شعار PDF</span>
+          <input id="logo-upload-input" type="file" accept="image/*" class="hidden" />
+        </label>
+        <button id="clear-logo-btn" type="button" class="hidden px-2.5 py-2 rounded-xl bg-white/10 hover:bg-white/20 border border-white/15 text-cyan-100 font-bold cursor-pointer transition">
+          إزالة الشعار
         </button>
         <button id="toggle-hidden-btn" type="button" class="px-3.5 py-2 rounded-xl bg-white/10 hover:bg-white/20 border border-white/15 text-white font-bold cursor-pointer transition">
           <span id="hidden-count-label">المخفية (0)</span>
@@ -388,13 +399,7 @@ function doPost(e) {
 
 function extractVote(val) {
   const s = String(val || '').trim();
-  if (s.endsWith('غير موافق') || s.includes('— غير موافق')) return 'غير موافق';
-  if (s.endsWith('موافق') || s.includes('— موافق')) return 'موافق';
-  if (s.endsWith('محايد') || s.includes('— محايد')) return 'محايد';
-  return s || 'محايد';
-}
-
-function doGet() {
+function doGet(e) {
   const sheet = SpreadsheetApp.getActiveSpreadsheet().getActiveSheet();
   const rows = sheet.getDataRange().getValues();
   const records = [];
@@ -419,7 +424,13 @@ function doGet() {
     }
   }
   records.reverse();
-  return ContentService.createTextOutput(JSON.stringify({ ok: true, records }))
+  const payload = JSON.stringify({ ok: true, records });
+  const cb = (e && e.parameter && e.parameter.callback) ? String(e.parameter.callback).replace(/[^A-Za-z0-9_$.]/g, '') : '';
+  if (cb) {
+    return ContentService.createTextOutput(cb + '(' + payload + ')')
+      .setMimeType(ContentService.MimeType.JAVASCRIPT);
+  }
+  return ContentService.createTextOutput(payload)
     .setMimeType(ContentService.MimeType.JSON);
 }</pre>
       </div>
@@ -437,6 +448,7 @@ function doGet() {
     const STORAGE_RECORDS = 'council_ga_votes_v1';
     const STORAGE_QR_URL = 'council_ga_qr_url_v1';
     const STORAGE_SYNC_URL = 'council_ga_sync_url_v1';
+    const STORAGE_PRINT_LOGO = 'council_ga_print_logo_v1';
     const DEFAULT_SYNC_URL = 'https://script.google.com/macros/s/AKfycbxGfh2y6w_EwxOYNU8yUoUC_ExsOKbe6HdH43oR89OHDuThZF7GDez6XGorCeSClVyi/exec';
 
     const LocalQRGenerator = (() => {
@@ -546,6 +558,9 @@ function doGet() {
         if (s.length < 4800000) localStorage.setItem(STORAGE_RECORDS, s);
       } catch (_) {}
     }
+    function loadStoredLogo() {
+      try { return (localStorage.getItem(STORAGE_PRINT_LOGO) || '').trim(); } catch (_) { return ''; }
+    }
     function buildDefaultVoteUrl(syncUrl) {
       try {
         const u = new URL(window.location.href);
@@ -566,6 +581,7 @@ function doGet() {
       pageSize: 60,
       syncUrl: '',
       qrUrl: '',
+      printLogo: '',
       presentation: false,
       clearConfirmArmed: false
     };
@@ -595,6 +611,8 @@ function doGet() {
       shownCountText: document.getElementById('shown-count-text'),
       hiddenCountLabel: document.getElementById('hidden-count-label'),
       toggleHiddenBtn: document.getElementById('toggle-hidden-btn'),
+      logoUploadInput: document.getElementById('logo-upload-input'),
+      clearLogoBtn: document.getElementById('clear-logo-btn'),
       clearAllBtn: document.getElementById('clear-all-btn'),
       exportCsvBtn: document.getElementById('export-csv-btn'),
       exportPdfBtn: document.getElementById('export-pdf-btn'),
@@ -646,6 +664,12 @@ function doGet() {
         document.body.appendChild(ta); ta.select(); document.execCommand('copy'); document.body.removeChild(ta);
         showToast('تم النسخ بنجاح');
       } catch (_) { showToast('تعذر النسخ'); }
+    }
+
+    function updateLogoButtons() {
+      if (el.clearLogoBtn) {
+        el.clearLogoBtn.classList.toggle('hidden', !state.printLogo);
+      }
     }
 
     function buildVoteFormResolutions() {
@@ -961,6 +985,27 @@ function doGet() {
       showToast(rec.hidden ? 'تم إخفاء البطاقة' : 'تم إرجاع البطاقة');
     });
 
+    el.logoUploadInput.addEventListener('change', (e) => {
+      const file = e.target.files && e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        state.printLogo = String(reader.result || '');
+        try { localStorage.setItem(STORAGE_PRINT_LOGO, state.printLogo); } catch (_) {}
+        updateLogoButtons();
+        showToast('تم حفظ شعار الطباعة');
+      };
+      reader.readAsDataURL(file);
+      e.target.value = '';
+    });
+
+    el.clearLogoBtn.addEventListener('click', () => {
+      state.printLogo = '';
+      try { localStorage.removeItem(STORAGE_PRINT_LOGO); } catch (_) {}
+      updateLogoButtons();
+      showToast('تمت إزالة شعار الطباعة');
+    });
+
     el.toggleHiddenBtn.addEventListener('click', () => { state.showHidden = !state.showHidden; state.page = 1; render(); });
     el.searchInput.addEventListener('input', () => {
       clearTimeout(searchTimer);
@@ -1063,13 +1108,19 @@ function doGet() {
       `).join('');
 
       const nowStr = new Date().toLocaleString('ar-SA');
+      const logoMarkup = state.printLogo
+        ? `<img src="${state.printLogo}" alt="شعار مجلس التعاونيات" style="max-height:64px;max-width:170px;object-fit:contain;" />`
+        : `<div style="font-size:12px;font-weight:800;color:#3B2F7A;">مجلس التعاونيات</div>`;
+
       printRoot.innerHTML = `
-        <div style="display:flex;justify-content:space-between;align-items:center;border-bottom:2px solid #3B2F7A;padding-bottom:10px;margin-bottom:14px;">
-          <div>
-            <h1 style="margin:0;font-size:20px;font-weight:800;color:#231B52;">محضر ونتائج تصويت الجمعية العمومية</h1>
-            <div style="font-size:12px;color:#475569;margin-top:4px;">مجلس التعاونيات — إجمالي الأصوات المعتمدة: <strong>${total}</strong></div>
+        <div dir="ltr" style="display:flex;justify-content:space-between;align-items:flex-start;border-bottom:2px solid #3B2F7A;padding-bottom:10px;margin-bottom:14px;">
+          <div dir="rtl" style="text-align:left;">
+            <h1 style="margin:0;font-size:19px;font-weight:800;color:#231B52;">محضر ونتائج تصويت الجمعية العمومية</h1>
+            <div style="font-size:11.5px;color:#475569;margin-top:4px;">إجمالي الأصوات المعتمدة: <strong>${total}</strong> · التاريخ: ${esc(nowStr)}</div>
           </div>
-          <div style="font-size:11px;color:#64748B;">تاريخ التصدير: ${esc(nowStr)}</div>
+          <div style="display:flex;align-items:center;justify-content:flex-end;">
+            ${logoMarkup}
+          </div>
         </div>
 
         <h2 style="font-size:14px;font-weight:800;color:#0E6E64;margin:10px 0 6px;">ملخص نتائج القرارات</h2>
@@ -1221,6 +1272,9 @@ function doGet() {
       if (!state.qrUrl || (querySync && isValidSyncUrl) || state.syncUrl === DEFAULT_SYNC_URL) {
         state.qrUrl = buildDefaultVoteUrl(state.syncUrl);
       }
+
+      state.printLogo = loadStoredLogo();
+      updateLogoButtons();
 
       state.records = loadStoredRecords();
       refreshQr();
