@@ -823,19 +823,12 @@ function doGet() {
       if (!state.syncUrl || isVoteMode()) return;
       if (activeFetchController) activeFetchController.abort();
       activeFetchController = new AbortController();
-      try {
-        const sep = state.syncUrl.includes('?') ? '&' : '?';
-        const res = await fetch(`${state.syncUrl}${sep}_t=${Date.now()}`, {
-          cache: 'no-store',
-          signal: activeFetchController.signal
-        });
-        if (!res.ok) throw new Error('bad status');
-        const data = await res.json();
-        if (!data || !Array.isArray(data.records)) return;
 
+      const applyRemoteRecords = (records) => {
+        if (!Array.isArray(records)) return;
         const hiddenIds = new Set(state.records.filter((r) => r.hidden).map((r) => r.id));
         const seen = new Set(), deduped = [];
-        for (const raw of data.records) {
+        for (const raw of records) {
           const norm = normalizeRecord(raw);
           if (!norm._coopKey || seen.has(norm._coopKey)) continue;
           seen.add(norm._coopKey);
@@ -847,10 +840,57 @@ function doGet() {
         render();
         updateSyncBadge(true);
         if (showFeedback) showToast('تمت المزامنة مع Google Sheet');
+      };
+
+      const fetchViaJsonp = () => new Promise((resolve, reject) => {
+        const cbName = '__councilVoteCb_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6);
+        const script = document.createElement('script');
+        const timeout = setTimeout(() => {
+          cleanup();
+          reject(new Error('jsonp timeout'));
+        }, 8000);
+
+        const cleanup = () => {
+          clearTimeout(timeout);
+          delete window[cbName];
+          if (script.parentNode) script.parentNode.removeChild(script);
+        };
+
+        window[cbName] = (data) => {
+          cleanup();
+          if (data && Array.isArray(data.records)) resolve(data.records);
+          else reject(new Error('invalid jsonp payload'));
+        };
+
+        script.onerror = () => {
+          cleanup();
+          reject(new Error('jsonp load error'));
+        };
+
+        const sep = state.syncUrl.includes('?') ? '&' : '?';
+        script.src = `${state.syncUrl}${sep}callback=${encodeURIComponent(cbName)}&_t=${Date.now()}`;
+        document.body.appendChild(script);
+      });
+
+      try {
+        const sep = state.syncUrl.includes('?') ? '&' : '?';
+        const res = await fetch(`${state.syncUrl}${sep}_t=${Date.now()}`, {
+          cache: 'no-store',
+          signal: activeFetchController.signal
+        });
+        if (!res.ok) throw new Error('bad status');
+        const data = await res.json();
+        if (!data || !Array.isArray(data.records)) throw new Error('invalid payload');
+        applyRemoteRecords(data.records);
       } catch (err) {
         if (err && err.name === 'AbortError') return;
-        updateSyncBadge(false);
-        if (showFeedback) showToast('تعذر جلب البيانات، تحقق من الرابط');
+        try {
+          const records = await fetchViaJsonp();
+          applyRemoteRecords(records);
+        } catch (_) {
+          updateSyncBadge(false);
+          if (showFeedback) showToast('تعذر جلب البيانات، تحقق من الرابط');
+        }
       }
     }
 
