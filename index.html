@@ -51,6 +51,42 @@
     }
     .presentation-mode #admin-toolbar { display: none !important; }
     .presentation-mode .presentation-exit-pill { display: flex !important; }
+    /* إخفاء حاوية الطباعة في العرض العادي وإظهارها فقط عند الطباعة / حفظ PDF */
+    #print-report-root { display: none; }
+    @media print {
+      body {
+        background: #FFFFFF !important;
+        color: #111827 !important;
+        overflow: visible !important;
+      }
+      #dashboard-view, #vote-only-view, #qr-modal, #preview-modal, #sync-modal, #toast-banner, #exit-presentation-btn {
+        display: none !important;
+      }
+      #print-report-root {
+        display: block !important;
+        width: 100%;
+        padding: 16px;
+        font-family: 'Tajawal', 'Cairo', sans-serif;
+        color: #111827;
+      }
+      .print-table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 11px;
+      }
+      .print-table th, .print-table td {
+        border: 1px solid #CBD5E1;
+        padding: 7px 8px;
+        text-align: right;
+        vertical-align: top;
+      }
+      .print-table th {
+        background: #EEF2FF;
+        color: #1E1B4B;
+        font-weight: 800;
+      }
+      .print-table tr { page-break-inside: avoid; }
+    }
     ::-webkit-scrollbar { width: 8px; height: 8px; }
     ::-webkit-scrollbar-track { background: rgba(15, 12, 42, 0.45); }
     ::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.28); border-radius: 9999px; }
@@ -143,6 +179,9 @@
       <div class="flex items-center gap-2">
         <button id="export-csv-btn" type="button" class="px-3.5 py-2 rounded-xl bg-white/15 hover:bg-white/25 border border-white/20 text-white font-bold cursor-pointer transition">
           تصدير CSV
+        </button>
+        <button id="export-pdf-btn" type="button" class="px-3.5 py-2 rounded-xl bg-teal-300/25 hover:bg-teal-300/35 border border-teal-200/40 text-white font-extrabold cursor-pointer transition">
+          تصدير PDF / طباعة
         </button>
         <button id="toggle-presentation-btn" type="button" class="px-4 py-2 rounded-xl bg-white text-[#231B52] hover:bg-teal-50 font-extrabold shadow cursor-pointer transition">
           عرض الشاشة الكاملة
@@ -296,7 +335,10 @@
       }
     }
     const id = String(data.id || ('v-' + Date.now()));
-    sheet.appendRow([new Date(), id, cooperative, delegate, r1, r2, r3]);
+    const r1Full = '1 - الاطلاع على الإنجازات السابقة للمجلس: ' + r1;
+    const r2Full = '2 - الاطلاع على إنجازات مركز التدريب التعاوني: ' + r2;
+    const r3Full = '3 - إعتماد القوائم المالية لمجلس التعاونيات للأعوام (2023-2024-2025): ' + r3;
+    sheet.appendRow([new Date(), id, cooperative, delegate, r1, r2, r3, r1Full, r2Full, r3Full]);
     return ContentService.createTextOutput(JSON.stringify({ ok: true, id }))
       .setMimeType(ContentService.MimeType.JSON);
   } finally {
@@ -508,6 +550,7 @@ function doGet() {
       toggleHiddenBtn: document.getElementById('toggle-hidden-btn'),
       clearAllBtn: document.getElementById('clear-all-btn'),
       exportCsvBtn: document.getElementById('export-csv-btn'),
+      exportPdfBtn: document.getElementById('export-pdf-btn'),
       togglePresentationBtn: document.getElementById('toggle-presentation-btn'),
       exitPresentationBtn: document.getElementById('exit-presentation-btn'),
       openVotePageBtn: document.getElementById('open-vote-page-btn'),
@@ -859,9 +902,24 @@ function doGet() {
     });
 
     el.exportCsvBtn.addEventListener('click', () => {
-      const rows = [['التعاونية', 'المفوض', 'القرار الأول', 'القرار الثاني', 'القرار الثالث', 'الحالة']];
+      const headers = [
+        'التعاونية',
+        'المفوض',
+        '1 - الاطلاع على الإنجازات السابقة للمجلس.',
+        '2 - الاطلاع على إنجازات مركز التدريب التعاوني.',
+        '3 - إعتماد القوائم المالية لمجلس التعاونيات للأعوام (2023-2024-2025)',
+        'الحالة'
+      ];
+      const rows = [headers];
       for (const r of state.records) {
-        rows.push([r.cooperative, r.delegate, r.r1, r.r2, r.r3, r.hidden ? 'مخفية' : 'معروضة']);
+        rows.push([
+          r.cooperative,
+          r.delegate,
+          `1 - الاطلاع على الإنجازات السابقة للمجلس. (${r.r1})`,
+          `2 - الاطلاع على إنجازات مركز التدريب التعاوني. (${r.r2})`,
+          `3 - إعتماد القوائم المالية لمجلس التعاونيات للأعوام (2023-2024-2025) (${r.r3})`,
+          r.hidden ? 'مخفية' : 'معروضة'
+        ]);
       }
       const csv = '\uFEFF' + rows.map((row) => row.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(',')).join('\n');
       const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
@@ -871,97 +929,95 @@ function doGet() {
       a.click();
     });
 
-    el.togglePresentationBtn.addEventListener('click', async () => {
-      state.presentation = !state.presentation;
-      document.body.classList.toggle('presentation-mode', state.presentation);
-      try {
-        if (state.presentation && document.documentElement.requestFullscreen) await document.documentElement.requestFullscreen();
-        else if (!state.presentation && document.fullscreenElement) await document.exitFullscreen();
-      } catch (_) {}
-    });
-    el.exitPresentationBtn.addEventListener('click', () => { state.presentation = false; document.body.classList.remove('presentation-mode'); });
-
-    // نافذة الباركود
-    el.openQrModalBtn.addEventListener('click', () => { el.qrUrlInput.value = state.qrUrl; el.qrModal.classList.remove('hidden'); el.qrModal.classList.add('flex'); });
-    el.closeQrModalBtn.addEventListener('click', () => { el.qrModal.classList.add('hidden'); el.qrModal.classList.remove('flex'); });
-    el.saveQrUrlBtn.addEventListener('click', () => {
-      state.qrUrl = el.qrUrlInput.value.trim() || buildDefaultVoteUrl(state.syncUrl);
-      try { localStorage.setItem(STORAGE_QR_URL, state.qrUrl); } catch (_) {}
-      refreshQr(); showToast('تم تحديث الباركود');
-    });
-    el.resetQrUrlBtn.addEventListener('click', () => {
-      state.qrUrl = buildDefaultVoteUrl(state.syncUrl);
-      try { localStorage.removeItem(STORAGE_QR_URL); } catch (_) {}
-      refreshQr(); showToast('تمت استعادة الرابط التلقائي');
-    });
-    el.copyQrUrlBtn.addEventListener('click', () => copyText(el.qrUrlInput.value.trim() || state.qrUrl));
-
-    // منظور التعاونية
-    el.previewCoopBtn.addEventListener('click', () => {
-      el.previewIframe.src = buildDefaultVoteUrl(state.syncUrl);
-      el.previewModal.classList.remove('hidden');
-      el.previewModal.classList.add('flex');
-    });
-    el.closePreviewModalBtn.addEventListener('click', () => {
-      el.previewModal.classList.add('hidden');
-      el.previewModal.classList.remove('flex');
-      el.previewIframe.src = 'about:blank';
-    });
-
-    // نافذة Google Sheet
-    el.openSyncModalBtn.addEventListener('click', () => { el.syncUrlInput.value = state.syncUrl; el.syncModal.classList.remove('hidden'); el.syncModal.classList.add('flex'); });
-    el.closeSyncModalBtn.addEventListener('click', () => { el.syncModal.classList.add('hidden'); el.syncModal.classList.remove('flex'); });
-    el.saveSyncBtn.addEventListener('click', async () => {
-      state.syncUrl = el.syncUrlInput.value.trim();
-      try { localStorage.setItem(STORAGE_SYNC_URL, state.syncUrl); } catch (_) {}
-      state.qrUrl = buildDefaultVoteUrl(state.syncUrl);
-      try { localStorage.setItem(STORAGE_QR_URL, state.qrUrl); } catch (_) {}
-      refreshQr(); startPolling();
-      showToast(state.syncUrl ? 'تم حفظ الربط وتحديث الباركود' : 'تم إلغاء الربط');
-      if (state.syncUrl) await fetchRemoteVotes(true);
-    });
-    el.syncNowBtn.addEventListener('click', async () => {
-      state.syncUrl = el.syncUrlInput.value.trim() || state.syncUrl;
-      startPolling(); await fetchRemoteVotes(true);
-    });
-    el.clearSyncBtn.addEventListener('click', () => {
-      state.syncUrl = ''; el.syncUrlInput.value = '';
-      try { localStorage.removeItem(STORAGE_SYNC_URL); } catch (_) {}
-      state.qrUrl = buildDefaultVoteUrl('');
-      refreshQr(); startPolling(); showToast('تم إلغاء الربط');
-    });
-    el.copyScriptBtn.addEventListener('click', () => copyText(el.appsScriptCode.textContent.trim()));
-
-    window.addEventListener('DOMContentLoaded', () => {
-      buildVoteFormResolutions();
-      const querySync = new URLSearchParams(window.location.search).get('sync')?.trim() || '';
-      if (querySync) {
-        state.syncUrl = querySync;
-        try { localStorage.setItem(STORAGE_SYNC_URL, querySync); } catch (_) {}
-      } else {
-        try { state.syncUrl = localStorage.getItem(STORAGE_SYNC_URL) || ''; } catch (_) {}
+    function buildPrintReportAndPrint() {
+      let printRoot = document.getElementById('print-report-root');
+      if (!printRoot) {
+        printRoot = document.createElement('div');
+        printRoot.id = 'print-report-root';
+        document.body.appendChild(printRoot);
       }
 
-      if (isVoteMode()) {
-        el.dashboardView.classList.add('hidden');
-        el.voteView.classList.remove('hidden');
-        el.coopInput.focus();
-        return;
+      const recordsToPrint = state.records.filter((r) => !r.hidden);
+      const total = recordsToPrint.length;
+      const counts = {
+        r1: { موافق: 0, 'غير موافق': 0, محايد: 0 },
+        r2: { موافق: 0, 'غير موافق': 0, محايد: 0 },
+        r3: { موافق: 0, 'غير موافق': 0, محايد: 0 }
+      };
+      for (const r of recordsToPrint) {
+        if (counts.r1[r.r1] !== undefined) counts.r1[r.r1]++;
+        if (counts.r2[r.r2] !== undefined) counts.r2[r.r2]++;
+        if (counts.r3[r.r3] !== undefined) counts.r3[r.r3]++;
       }
 
-      try { state.qrUrl = localStorage.getItem(STORAGE_QR_URL) || buildDefaultVoteUrl(state.syncUrl); } catch (_) { state.qrUrl = buildDefaultVoteUrl(state.syncUrl); }
-      state.records = loadStoredRecords();
-      refreshQr();
-      render();
-      startPolling();
-    });
+      const esc = (s) => String(s || '')
+        .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
-    window.addEventListener('storage', (e) => {
-      if (e.key === STORAGE_RECORDS && !isVoteMode()) {
-        state.records = loadStoredRecords();
-        render();
-      }
-    });
-  </script>
-</body>
-</html>
+      const summaryRows = RESOLUTIONS.map((res, idx) => {
+        const c = counts[res.key];
+        return `
+          <tr>
+            <td style="font-weight:800;text-align:center;">${idx + 1}</td>
+            <td style="font-weight:700;">${esc(res.title)}</td>
+            <td style="text-align:center;">${c['موافق']}</td>
+            <td style="text-align:center;">${c['غير موافق']}</td>
+            <td style="text-align:center;">${c['محايد']}</td>
+          </tr>
+        `;
+      }).join('');
+
+      const voteRows = recordsToPrint.map((r, i) => `
+        <tr>
+          <td style="text-align:center;">${i + 1}</td>
+          <td style="font-weight:700;">${esc(r.cooperative)}</td>
+          <td>${esc(r.delegate)}</td>
+          <td>1 - الاطلاع على الإنجازات السابقة للمجلس.<br/><strong>النتيجة: ${esc(r.r1)}</strong></td>
+          <td>2 - الاطلاع على إنجازات مركز التدريب التعاوني.<br/><strong>النتيجة: ${esc(r.r2)}</strong></td>
+          <td>3 - إعتماد القوائم المالية لمجلس التعاونيات للأعوام (2023-2024-2025)<br/><strong>النتيجة: ${esc(r.r3)}</strong></td>
+        </tr>
+      `).join('');
+
+      const nowStr = new Date().toLocaleString('ar-SA');
+      printRoot.innerHTML = `
+        <div style="display:flex;justify-content:space-between;align-items:center;border-bottom:2px solid #3B2F7A;padding-bottom:10px;margin-bottom:14px;">
+          <div>
+            <h1 style="margin:0;font-size:20px;font-weight:800;color:#231B52;">محضر ونتائج تصويت الجمعية العمومية</h1>
+            <div style="font-size:12px;color:#475569;margin-top:4px;">مجلس التعاونيات — إجمالي الأصوات المعتمدة: <strong>${total}</strong></div>
+          </div>
+          <div style="font-size:11px;color:#64748B;">تاريخ التصدير: ${esc(nowStr)}</div>
+        </div>
+
+        <h2 style="font-size:14px;font-weight:800;color:#0E6E64;margin:10px 0 6px;">ملخص نتائج القرارات</h2>
+        <table class="print-table" style="margin-bottom:16px;">
+          <thead>
+            <tr>
+              <th style="width:45px;text-align:center;">م</th>
+              <th>نص القرار كاملاً</th>
+              <th style="width:75px;text-align:center;">موافق</th>
+              <th style="width:90px;text-align:center;">غير موافق</th>
+              <th style="width:75px;text-align:center;">محايد</th>
+            </tr>
+          </thead>
+          <tbody>${summaryRows}</tbody>
+        </table>
+
+        <h2 style="font-size:14px;font-weight:800;color:#231B52;margin:10px 0 6px;">جدول تفصيل تصويت التعاونيات</h2>
+        <table class="print-table">
+          <thead>
+            <tr>
+              <th style="width:40px;text-align:center;">م</th>
+              <th>التعاونية</th>
+              <th>المفوض</th>
+              <th>القرار الأول (النص والنتيجة)</th>
+              <th>القرار الثاني (النص والنتيجة)</th>
+              <th>القرار الثالث (النص والنتيجة)</th>
+            </tr>
+          </thead>
+          <tbody>${voteRows || '<tr><td colspan="6" style="text-align:center;">لا توجد أصوات مسجلة</td></tr>'}</tbody>
+        </table>
+      `;
+
+      window.print();
+    }
+
+    el.exportPdfBtn.addEventListener('click', buildPrintReportAndPrint);
