@@ -295,24 +295,60 @@
       </div>
       <div class="pt-3 border-t border-white/15">
         <div class="flex items-center justify-between mb-1.5">
-          <span class="text-xs font-bold text-cyan-100">كود Apps Script الجاهز (مع منع التكرار و LockService):</span>
+          <span class="text-xs font-bold text-cyan-100">كود Apps Script الجاهز (جدول مرتب + منع التكرار):</span>
           <button id="copy-script-btn" type="button" class="px-3 py-1 rounded-lg bg-white text-[#231B52] font-extrabold text-xs cursor-pointer">نسخ الكود</button>
         </div>
-        <pre id="apps-script-code" dir="ltr" class="p-3 rounded-2xl bg-[#110D29] text-cyan-50 border border-white/15 text-[11px] overflow-x-auto leading-relaxed select-all">function doPost(e) {
+        <pre id="apps-script-code" dir="ltr" class="p-3 rounded-2xl bg-[#110D29] text-cyan-50 border border-white/15 text-[11px] overflow-x-auto leading-relaxed select-all">const HEADERS = [
+  'التاريخ والوقت',
+  'المعرف',
+  'التعاونية',
+  'المفوض',
+  '1 - الاطلاع على الإنجازات السابقة للمجلس.',
+  '2 - الاطلاع على إنجازات مركز التدريب التعاوني.',
+  '3 - إعتماد القوائم المالية لمجلس التعاونيات للأعوام (2023-2024-2025)'
+];
+
+function ensureFormattedSheet(sheet) {
+  sheet.setRightToLeft(true);
+  const headerRange = sheet.getRange(1, 1, 1, HEADERS.length);
+  const current = headerRange.getValues()[0];
+  const needsHeader = HEADERS.some((h, i) => String(current[i] || '').trim() !== h);
+  if (needsHeader) {
+    headerRange.setValues([HEADERS]);
+  }
+  headerRange
+    .setBackground('#231B52')
+    .setFontColor('#FFFFFF')
+    .setFontWeight('bold')
+    .setHorizontalAlignment('center')
+    .setVerticalAlignment('middle')
+    .setWrap(true);
+  sheet.setRowHeight(1, 44);
+  sheet.setFrozenRows(1);
+
+  const widths = [165, 130, 220, 170, 240, 240, 270];
+  widths.forEach((w, idx) => sheet.setColumnWidth(idx + 1, w));
+}
+
+function doPost(e) {
   const lock = LockService.getScriptLock();
   lock.waitLock(10000);
   try {
     const sheet = SpreadsheetApp.getActiveSpreadsheet().getActiveSheet();
+    ensureFormattedSheet(sheet);
+
     const data = JSON.parse(e.postData.contents || '{}');
     const cooperative = String(data.cooperative || '').trim();
     const delegate = String(data.delegate || '').trim();
-    const r1 = String(data.r1 || '').trim();
-    const r2 = String(data.r2 || '').trim();
-    const r3 = String(data.r3 || '').trim();
+    const r1 = String(data.r1 || 'محايد').trim();
+    const r2 = String(data.r2 || 'محايد').trim();
+    const r3 = String(data.r3 || 'محايد').trim();
+
     if (!cooperative || !delegate) {
       return ContentService.createTextOutput(JSON.stringify({ ok: false, reason: 'missing_fields' }))
         .setMimeType(ContentService.MimeType.JSON);
     }
+
     const normCoop = cooperative.replace(/\s+/g, ' ').toLowerCase();
     const lastRow = sheet.getLastRow();
     if (lastRow > 1) {
@@ -325,16 +361,37 @@
         }
       }
     }
+
     const id = String(data.id || ('v-' + Date.now()));
-    const r1Full = '1 - الاطلاع على الإنجازات السابقة للمجلس: ' + r1;
-    const r2Full = '2 - الاطلاع على إنجازات مركز التدريب التعاوني: ' + r2;
-    const r3Full = '3 - إعتماد القوائم المالية لمجلس التعاونيات للأعوام (2023-2024-2025): ' + r3;
-    sheet.appendRow([new Date(), id, cooperative, delegate, r1, r2, r3, r1Full, r2Full, r3Full]);
+    const r1Text = '1 - الاطلاع على الإنجازات السابقة للمجلس. — ' + r1;
+    const r2Text = '2 - الاطلاع على إنجازات مركز التدريب التعاوني. — ' + r2;
+    const r3Text = '3 - إعتماد القوائم المالية لمجلس التعاونيات للأعوام (2023-2024-2025) — ' + r3;
+
+    const newRow = lastRow + 1;
+    sheet.appendRow([new Date(), id, cooperative, delegate, r1Text, r2Text, r3Text]);
+
+    const rowRange = sheet.getRange(newRow, 1, 1, HEADERS.length);
+    rowRange
+      .setBackground(newRow % 2 === 0 ? '#F8FAFC' : '#FFFFFF')
+      .setVerticalAlignment('middle')
+      .setWrap(true);
+    sheet.getRange(newRow, 1, 1, 2).setHorizontalAlignment('center');
+    sheet.getRange(newRow, 3, 1, 5).setHorizontalAlignment('right');
+    sheet.setRowHeight(newRow, 48);
+
     return ContentService.createTextOutput(JSON.stringify({ ok: true, id }))
       .setMimeType(ContentService.MimeType.JSON);
   } finally {
     lock.releaseLock();
   }
+}
+
+function extractVote(val) {
+  const s = String(val || '').trim();
+  if (s.endsWith('غير موافق') || s.includes('— غير موافق')) return 'غير موافق';
+  if (s.endsWith('موافق') || s.includes('— موافق')) return 'موافق';
+  if (s.endsWith('محايد') || s.includes('— محايد')) return 'محايد';
+  return s || 'محايد';
 }
 
 function doGet() {
@@ -354,9 +411,9 @@ function doGet() {
         id: String(id || ('row-' + i)),
         cooperative: coopStr,
         delegate: delStr,
-        r1: String(r1 || 'محايد'),
-        r2: String(r2 || 'محايد'),
-        r3: String(r3 || 'محايد'),
+        r1: extractVote(r1),
+        r2: extractVote(r2),
+        r3: extractVote(r3),
         timestamp: timestamp ? String(timestamp) : ''
       });
     }
@@ -1009,7 +1066,6 @@ function doGet() {
 
     el.exportPdfBtn.addEventListener('click', buildPrintReportAndPrint);
 
-    // وضع العرض الكامل
     async function togglePresentation() {
       state.presentation = !state.presentation;
       document.body.classList.toggle('presentation-mode', state.presentation);
@@ -1024,7 +1080,6 @@ function doGet() {
     el.togglePresentationBtn.addEventListener('click', togglePresentation);
     el.exitPresentationBtn.addEventListener('click', () => { if (state.presentation) togglePresentation(); });
 
-    // نافذة الباركود
     el.openQrModalBtn.addEventListener('click', () => {
       el.qrUrlInput.value = state.qrUrl || buildDefaultVoteUrl(state.syncUrl);
       el.qrModal.classList.remove('hidden');
@@ -1046,7 +1101,6 @@ function doGet() {
     });
     el.copyQrUrlBtn.addEventListener('click', () => copyText(el.qrUrlInput.value.trim() || state.qrUrl));
 
-    // معاينة منظور التعاونية
     el.previewCoopBtn.addEventListener('click', () => {
       el.previewIframe.src = buildDefaultVoteUrl(state.syncUrl);
       el.previewModal.classList.remove('hidden');
@@ -1055,7 +1109,6 @@ function doGet() {
     el.closePreviewModalBtn.addEventListener('click', () => { el.previewModal.classList.add('hidden'); el.previewModal.classList.remove('flex'); });
     el.previewModal.addEventListener('click', (e) => { if (e.target === el.previewModal) { el.previewModal.classList.add('hidden'); el.previewModal.classList.remove('flex'); } });
 
-    // نافذة ربط Google Sheet
     el.openSyncModalBtn.addEventListener('click', () => {
       el.syncUrlInput.value = state.syncUrl;
       el.syncModal.classList.remove('hidden');
