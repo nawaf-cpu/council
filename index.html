@@ -50,10 +50,9 @@
     }
     .presentation-mode #admin-toolbar { display: none !important; }
     .presentation-mode .presentation-exit-pill { display: flex !important; }
-    body.dashboard-locked #dashboard-view {
-      filter: blur(14px);
-      pointer-events: none;
-      user-select: none;
+    body.admin-locked [data-admin-only="true"],
+    body.admin-locked [data-action="toggle-hide"] {
+      display: none !important;
     }
     #print-report-root { display: none; }
     @media print {
@@ -99,7 +98,7 @@
     ::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.28); border-radius: 9999px; }
   </style>
 </head>
-<body class="dashboard-locked">
+<body class="admin-locked">
 
   <div id="toast-banner" class="fixed top-4 left-1/2 -translate-x-1/2 z-50 pointer-events-none opacity-0 transition-all duration-300 -translate-y-3">
     <div class="px-5 py-2.5 rounded-2xl bg-[#1A1440]/95 text-white border border-white/25 shadow-xl text-sm font-bold flex items-center gap-2">
@@ -160,33 +159,33 @@
   <div id="dashboard-view" class="min-h-screen w-full flex flex-col">
     <div id="admin-toolbar" class="px-4 sm:px-8 pt-4 pb-2 flex flex-wrap items-center justify-between gap-2 text-xs sm:text-sm">
       <div class="flex flex-wrap items-center gap-2">
-        <button id="lock-dashboard-btn" type="button" class="px-3.5 py-2 rounded-xl bg-amber-300/25 hover:bg-amber-300/35 border border-amber-200/50 text-amber-100 font-extrabold cursor-pointer transition">
-          قفل لوحة التحكم
+        <button id="auth-toggle-btn" type="button" class="px-3.5 py-2 rounded-xl bg-amber-300/25 hover:bg-amber-300/35 border border-amber-200/50 text-amber-100 font-extrabold cursor-pointer transition">
+          فتح الإعدادات (دخول)
         </button>
         <a id="open-vote-page-btn" href="?vote=1" target="_blank" rel="noopener noreferrer" class="px-3.5 py-2 rounded-xl bg-white/15 hover:bg-white/25 border border-white/20 text-white font-bold transition">
           فتح رابط التصويت
         </a>
-        <button id="preview-coop-btn" type="button" class="px-3.5 py-2 rounded-xl bg-white/15 hover:bg-white/25 border border-white/20 text-white font-bold cursor-pointer transition">
+        <button id="preview-coop-btn" type="button" data-admin-only="true" class="px-3.5 py-2 rounded-xl bg-white/15 hover:bg-white/25 border border-white/20 text-white font-bold cursor-pointer transition">
           منظور التعاونية
         </button>
-        <button id="open-qr-modal-btn" type="button" class="px-3.5 py-2 rounded-xl bg-white/15 hover:bg-white/25 border border-white/20 text-white font-bold cursor-pointer transition">
+        <button id="open-qr-modal-btn" type="button" data-admin-only="true" class="px-3.5 py-2 rounded-xl bg-white/15 hover:bg-white/25 border border-white/20 text-white font-bold cursor-pointer transition">
           إعداد الباركود
         </button>
-        <button id="open-sync-modal-btn" type="button" class="px-3.5 py-2 rounded-xl bg-white/15 hover:bg-white/25 border border-white/25 text-white font-bold cursor-pointer transition flex items-center gap-1.5">
+        <button id="open-sync-modal-btn" type="button" data-admin-only="true" class="px-3.5 py-2 rounded-xl bg-white/15 hover:bg-white/25 border border-white/25 text-white font-bold cursor-pointer transition flex items-center gap-1.5">
           <span id="sync-status-dot" class="w-2 h-2 rounded-full bg-white/70"></span>
           <span id="sync-status-label">ربط Google Sheet</span>
         </button>
-        <label class="px-3.5 py-2 rounded-xl bg-white/15 hover:bg-white/25 border border-white/20 text-white font-bold cursor-pointer transition">
+        <label data-admin-only="true" class="px-3.5 py-2 rounded-xl bg-white/15 hover:bg-white/25 border border-white/20 text-white font-bold cursor-pointer transition">
           <span>شعار PDF</span>
           <input id="logo-upload-input" type="file" accept="image/*" class="hidden" />
         </label>
-        <button id="clear-logo-btn" type="button" class="hidden px-2.5 py-2 rounded-xl bg-white/10 hover:bg-white/20 border border-white/15 text-cyan-100 font-bold cursor-pointer transition">
+        <button id="clear-logo-btn" type="button" data-admin-only="true" class="hidden px-2.5 py-2 rounded-xl bg-white/10 hover:bg-white/20 border border-white/15 text-cyan-100 font-bold cursor-pointer transition">
           إزالة الشعار
         </button>
-        <button id="toggle-hidden-btn" type="button" class="px-3.5 py-2 rounded-xl bg-white/10 hover:bg-white/20 border border-white/15 text-white font-bold cursor-pointer transition">
+        <button id="toggle-hidden-btn" type="button" data-admin-only="true" class="px-3.5 py-2 rounded-xl bg-white/10 hover:bg-white/20 border border-white/15 text-white font-bold cursor-pointer transition">
           <span id="hidden-count-label">المخفية (0)</span>
         </button>
-        <button id="clear-all-btn" type="button" class="px-3.5 py-2 rounded-xl bg-rose-500/20 hover:bg-rose-500/35 border border-rose-200/30 text-rose-100 font-bold cursor-pointer transition">
+        <button id="clear-all-btn" type="button" data-admin-only="true" class="px-3.5 py-2 rounded-xl bg-rose-500/20 hover:bg-rose-500/35 border border-rose-200/30 text-rose-100 font-bold cursor-pointer transition">
           مسح الكل
         </button>
       </div>
@@ -263,15 +262,16 @@
     </main>
   </div>
 
-  <!-- نافذة قفل لوحة التحكم بالكامل (تظهر تلقائياً قبل فتح اللوحة) -->
-  <div id="auth-modal" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#0D0A24]/85 backdrop-blur-md">
+  <!-- نافذة تسجيل دخول المشرف للإعدادات والتعديل -->
+  <div id="auth-modal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-[#0D0A24]/80 backdrop-blur-sm">
     <div class="glass-panel w-full max-w-md rounded-3xl overflow-hidden shadow-2xl">
       <div class="brand-bar h-2 w-full"></div>
       <div class="p-6 space-y-4">
-        <div class="text-center space-y-1">
-          <h2 class="font-display text-xl font-extrabold text-white">لوحة التحكم محمية</h2>
-          <p class="text-xs text-cyan-100/85">أدخل اسم المستخدم وكلمة المرور لفتح لوحة التحكم والبيانات.</p>
+        <div class="flex items-center justify-between pb-2 border-b border-white/15">
+          <h2 class="font-display text-lg font-extrabold text-white">دخول إدارة الإعدادات</h2>
+          <button id="close-auth-modal-btn" type="button" class="w-9 h-9 rounded-xl bg-white/15 hover:bg-white/25 font-bold cursor-pointer">✕</button>
         </div>
+        <p class="text-xs text-cyan-100/85">العرض والتصدير والباركود متاحة للجميع، والدخول مطلوب للتعديل أو المسح أو الربط.</p>
         <form id="auth-form" class="space-y-3.5">
           <div>
             <label for="auth-user-input" class="block text-xs font-bold text-cyan-100 mb-1">اسم المستخدم</label>
@@ -282,7 +282,7 @@
             <input id="auth-pass-input" type="password" required autocomplete="current-password" placeholder="كلمة المرور" class="w-full px-3.5 py-2.5 rounded-xl bg-white text-[#231B52] font-bold text-sm focus:outline-none" />
           </div>
           <p id="auth-error-msg" class="hidden text-xs font-extrabold text-amber-200 bg-rose-950/65 border border-rose-300/35 rounded-xl px-3 py-2"></p>
-          <button type="submit" class="w-full py-3 rounded-xl bg-white hover:bg-teal-50 text-[#231B52] font-extrabold text-sm cursor-pointer transition">فتح لوحة التحكم</button>
+          <button type="submit" class="w-full py-3 rounded-xl bg-white hover:bg-teal-50 text-[#231B52] font-extrabold text-sm cursor-pointer transition">فتح الإعدادات</button>
         </form>
       </div>
     </div>
@@ -686,7 +686,8 @@ function doGet(e) {
       appsScriptCode: document.getElementById('apps-script-code'),
       syncStatusDot: document.getElementById('sync-status-dot'),
       syncStatusLabel: document.getElementById('sync-status-label'),
-      lockDashboardBtn: document.getElementById('lock-dashboard-btn'),
+      authToggleBtn: document.getElementById('auth-toggle-btn'),
+      closeAuthModalBtn: document.getElementById('close-auth-modal-btn'),
       authModal: document.getElementById('auth-modal'),
       authForm: document.getElementById('auth-form'),
       authUserInput: document.getElementById('auth-user-input'),
@@ -697,18 +698,23 @@ function doGet(e) {
     };
 
     function applyLockState() {
-      document.body.classList.toggle('dashboard-locked', !state.unlocked);
+      document.body.classList.toggle('admin-locked', !state.unlocked);
+      if (el.authToggleBtn) {
+        el.authToggleBtn.textContent = state.unlocked ? 'قفل الإعدادات' : 'فتح الإعدادات (دخول)';
+      }
       if (state.unlocked) {
         el.authModal.classList.add('hidden');
         el.authModal.classList.remove('flex');
-      } else {
-        el.authErrorMsg.classList.add('hidden');
-        el.authUserInput.value = '';
-        el.authPassInput.value = '';
-        el.authModal.classList.remove('hidden');
-        el.authModal.classList.add('flex');
-        el.authUserInput.focus();
       }
+    }
+
+    function openAuthModal() {
+      el.authErrorMsg.classList.add('hidden');
+      el.authUserInput.value = '';
+      el.authPassInput.value = '';
+      el.authModal.classList.remove('hidden');
+      el.authModal.classList.add('flex');
+      el.authUserInput.focus();
     }
 
     function showToast(msg) {
@@ -999,18 +1005,33 @@ function doGet(e) {
         state.unlocked = true;
         try { sessionStorage.setItem(SESSION_ADMIN_OK, '1'); } catch (_) {}
         applyLockState();
-        showToast('تم فتح لوحة التحكم');
+        showToast('تم فتح الإعدادات وأدوات التحكم');
       } else {
         el.authErrorMsg.textContent = 'اسم المستخدم أو كلمة المرور غير صحيحة.';
         el.authErrorMsg.classList.remove('hidden');
       }
     });
 
-    el.lockDashboardBtn.addEventListener('click', () => {
-      state.unlocked = false;
-      try { sessionStorage.removeItem(SESSION_ADMIN_OK); } catch (_) {}
-      applyLockState();
-      showToast('تم قفل لوحة التحكم');
+    el.closeAuthModalBtn.addEventListener('click', () => {
+      el.authModal.classList.add('hidden');
+      el.authModal.classList.remove('flex');
+    });
+    el.authModal.addEventListener('click', (e) => {
+      if (e.target === el.authModal) {
+        el.authModal.classList.add('hidden');
+        el.authModal.classList.remove('flex');
+      }
+    });
+
+    el.authToggleBtn.addEventListener('click', () => {
+      if (state.unlocked) {
+        state.unlocked = false;
+        try { sessionStorage.removeItem(SESSION_ADMIN_OK); } catch (_) {}
+        applyLockState();
+        showToast('تم قفل الإعدادات وبقي العرض والتصدير متاحين');
+      } else {
+        openAuthModal();
+      }
     });
 
     el.guestVoteForm.addEventListener('submit', async (e) => {
@@ -1064,6 +1085,7 @@ function doGet(e) {
     el.cardsGrid.addEventListener('click', (e) => {
       const btn = e.target.closest('button[data-action="toggle-hide"]');
       if (!btn) return;
+      if (!state.unlocked) { openAuthModal(); return; }
       const rec = state.records.find((r) => r.id === btn.dataset.id);
       if (!rec) return;
       rec.hidden = !rec.hidden;
@@ -1349,7 +1371,7 @@ function doGet(e) {
       }
 
       if (isVoteMode()) {
-        document.body.classList.remove('dashboard-locked');
+        document.body.classList.remove('admin-locked');
         el.authModal.classList.add('hidden');
         el.authModal.classList.remove('flex');
         el.dashboardView.classList.add('hidden');
