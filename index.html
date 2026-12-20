@@ -336,7 +336,7 @@
         <button id="close-sync-modal-btn" type="button" class="w-9 h-9 rounded-xl bg-white/15 hover:bg-white/25 font-bold cursor-pointer">✕</button>
       </div>
       <p class="text-xs sm:text-sm text-cyan-100/90 leading-relaxed">
-        ألصق رابط <strong class="text-white">Web App</strong> الخاص بـ Google Apps Script لحفظ الأصوات ومنع التصويت المكرر ومزامنة شاشة العرض كل 4 ثوانٍ.
+        ألصق رابط <strong class="text-white">Web App</strong> الخاص بـ Google Apps Script لحفظ الأصوات ومنع التصويت المكرر ومزامنة شاشة العرض كل 12 ثانية.
       </p>
       <div>
         <label for="sync-url-input" class="block text-xs font-bold text-cyan-100 mb-1.5">رابط Web App</label>
@@ -354,7 +354,7 @@
         </div>
         <pre id="apps-script-code" dir="ltr" class="p-3 rounded-2xl bg-[#110D29] text-cyan-50 border border-white/15 text-[11px] overflow-x-auto leading-relaxed select-all">function doPost(e) {
   const lock = LockService.getScriptLock();
-  lock.waitLock(10000);
+  lock.waitLock(20000);
   try {
     const sheet = SpreadsheetApp.getActiveSpreadsheet().getActiveSheet();
     const data = JSON.parse(e.postData.contents || '{}');
@@ -442,8 +442,8 @@ function doGet(e) {
     const STORAGE_PRINT_LOGO = 'council_ga_print_logo_v1';
     const SESSION_ADMIN_OK = 'council_ga_admin_unlocked_v1';
     const DEFAULT_SYNC_URL = 'https://script.google.com/macros/s/AKfycbxGfh2y6w_EwxOYNU8yUoUC_ExsOKbe6HdH43oR89OHDuThZF7GDez6XGorCeSClVyi/exec';
-    // ضع هنا رابط الشعار الثابت (مثلاً ./council-logo.png بجانب index.html) ليبقى ظاهراً للجميع
     const DEFAULT_COUNCIL_LOGO_SRC = '';
+    const POLL_INTERVAL_MS = 12000;
 
     const LocalQRGenerator = (() => {
       function renderToContainer(container, text) {
@@ -827,7 +827,7 @@ function doGet(e) {
       updateSyncBadge(false);
       if (!state.syncUrl || isVoteMode()) return;
       fetchRemoteVotes(false);
-      pollTimer = setInterval(() => fetchRemoteVotes(false), 4000);
+      pollTimer = setInterval(() => fetchRemoteVotes(false), POLL_INTERVAL_MS);
     }
 
     function refreshQr() {
