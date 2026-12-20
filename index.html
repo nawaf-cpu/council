@@ -1,0 +1,993 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>تصويت الجمعية العمومية | مجلس التعاونيات</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@600;700;800&family=Tajawal:wght@500;700;800&display=swap" rel="stylesheet" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Tajawal', 'Cairo', 'sans-serif'],
+            display: ['Cairo', 'Tajawal', 'sans-serif'],
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      font-family: 'Tajawal', 'Cairo', sans-serif;
+      background: linear-gradient(135deg, #2B225E 0%, #165B84 52%, #0D6E64 100%);
+      color: #FFFFFF;
+      margin: 0;
+      min-height: 100vh;
+      overflow-x: hidden;
+    }
+    .brand-bar {
+      background: linear-gradient(90deg, #3B2F7A 0%, #13698F 52%, #0E6E64 100%);
+    }
+    .glass-panel {
+      background: rgba(20, 17, 54, 0.56);
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      box-shadow: 0 14px 32px -12px rgba(9, 7, 28, 0.55);
+    }
+    .vote-card {
+      background: linear-gradient(165deg, rgba(59, 47, 122, 0.88) 0%, rgba(19, 105, 143, 0.88) 58%, rgba(14, 110, 100, 0.88) 100%);
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      border-radius: 20px;
+      box-shadow: 0 10px 24px -12px rgba(8, 6, 26, 0.6);
+      content-visibility: auto;
+      contain-intrinsic-size: 270px;
+      contain: layout style;
+    }
+    .presentation-mode #admin-toolbar { display: none !important; }
+    .presentation-mode .presentation-exit-pill { display: flex !important; }
+    ::-webkit-scrollbar { width: 8px; height: 8px; }
+    ::-webkit-scrollbar-track { background: rgba(15, 12, 42, 0.45); }
+    ::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.28); border-radius: 9999px; }
+  </style>
+</head>
+<body>
+
+  <!-- إشعار منبثق -->
+  <div id="toast-banner" class="fixed top-4 left-1/2 -translate-x-1/2 z-50 pointer-events-none opacity-0 transition-all duration-300 -translate-y-3">
+    <div class="px-5 py-2.5 rounded-2xl bg-[#1A1440]/95 text-white border border-white/25 shadow-xl text-sm font-bold flex items-center gap-2">
+      <span class="w-2 h-2 rounded-full bg-teal-300"></span>
+      <span id="toast-text"></span>
+    </div>
+  </div>
+
+  <!-- زر الخروج من وضع العرض الكامل -->
+  <button id="exit-presentation-btn" type="button" class="presentation-exit-pill hidden fixed bottom-4 left-4 z-50 items-center gap-2 px-4 py-2.5 rounded-2xl bg-[#1A1440]/95 hover:bg-[#13698F] text-white border border-white/25 shadow-xl cursor-pointer text-xs sm:text-sm font-bold">
+    إنهاء العرض الكامل
+  </button>
+
+  <!-- صفحة التصويت المختصرة للمصوتين (?vote=1) -->
+  <div id="vote-only-view" class="hidden min-h-screen w-full flex items-center justify-center p-4 sm:p-6">
+    <div class="w-full max-w-xl glass-panel rounded-3xl overflow-hidden shadow-2xl">
+      <div class="brand-bar h-2.5 w-full"></div>
+      <div class="p-6 sm:p-8">
+        <div class="bg-white rounded-2xl px-5 py-4 shadow-sm mb-6 flex flex-col items-center text-center">
+          <div class="font-display text-lg sm:text-xl font-extrabold text-[#3B2F7A]">مجلس التعاونيات</div>
+          <div dir="ltr" class="text-xs font-bold text-[#0E6E64] tracking-wide">Cooperatives Council</div>
+          <div class="text-xs text-[#13698F] font-bold mt-1">نموذج تصويت الجمعية العمومية</div>
+        </div>
+
+        <form id="guest-vote-form" class="space-y-5">
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label for="coop-input" class="block text-sm font-extrabold text-white mb-1.5">اسم التعاونية <span class="text-teal-200">*</span></label>
+              <input id="coop-input" type="text" required maxlength="120" placeholder="مثال: الجمعية التعاونية..." class="w-full px-4 py-3 rounded-2xl bg-white text-[#231B52] font-bold text-sm focus:outline-none focus:ring-2 focus:ring-teal-300" />
+            </div>
+            <div>
+              <label for="delegate-input" class="block text-sm font-extrabold text-white mb-1.5">اسم المفوض <span class="text-teal-200">*</span></label>
+              <input id="delegate-input" type="text" required maxlength="100" placeholder="الاسم الثلاثي للمفوض" class="w-full px-4 py-3 rounded-2xl bg-white text-[#231B52] font-bold text-sm focus:outline-none focus:ring-2 focus:ring-teal-300" />
+            </div>
+          </div>
+
+          <div id="vote-resolutions-container" class="space-y-3.5"></div>
+
+          <p id="vote-form-error" class="hidden text-sm font-extrabold text-amber-200 bg-rose-950/60 border border-rose-300/30 rounded-2xl px-4 py-3"></p>
+
+          <button id="submit-vote-btn" type="submit" class="w-full py-3.5 px-6 rounded-2xl bg-white hover:bg-teal-50 text-[#231B52] font-extrabold text-base shadow-lg transition cursor-pointer disabled:opacity-60">
+            إرسال التصويت
+          </button>
+        </form>
+
+        <div id="vote-success-box" class="hidden text-center py-8 space-y-4">
+          <div class="w-14 h-14 rounded-full bg-teal-400/25 border border-teal-200/50 text-teal-100 flex items-center justify-center mx-auto text-2xl font-extrabold">✓</div>
+          <h2 class="font-display text-2xl font-extrabold text-white">تم استلم التصويت بنجاح</h2>
+          <p class="text-sm text-cyan-100/90">شكراً لمشاركتكم في اجتماع الجمعية العمومية لمجلس التعاونيات.</p>
+          <button id="vote-again-btn" type="button" class="px-5 py-2.5 rounded-2xl bg-white/15 hover:bg-white/25 text-white border border-white/25 text-sm font-bold cursor-pointer">
+            تسجيل تصويت لتعاونية أخرى
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- الشاشة الرئيسية للعرض والإدارة -->
+  <div id="dashboard-view" class="min-h-screen w-full flex flex-col">
+    <div id="admin-toolbar" class="px-4 sm:px-8 pt-4 pb-2 flex flex-wrap items-center justify-between gap-2 text-xs sm:text-sm">
+      <div class="flex flex-wrap items-center gap-2">
+        <a id="open-vote-page-btn" href="?vote=1" target="_blank" rel="noopener noreferrer" class="px-3.5 py-2 rounded-xl bg-white/15 hover:bg-white/25 border border-white/20 text-white font-bold transition">
+          فتح رابط التصويت
+        </a>
+        <button id="preview-coop-btn" type="button" class="px-3.5 py-2 rounded-xl bg-white/15 hover:bg-white/25 border border-white/20 text-white font-bold cursor-pointer transition">
+          منظور التعاونية
+        </button>
+        <button id="open-qr-modal-btn" type="button" class="px-3.5 py-2 rounded-xl bg-white/15 hover:bg-white/25 border border-white/20 text-white font-bold cursor-pointer transition">
+          إعداد الباركود
+        </button>
+        <button id="open-sync-modal-btn" type="button" class="px-3.5 py-2 rounded-xl bg-white/15 hover:bg-white/25 border border-white/25 text-white font-bold cursor-pointer transition flex items-center gap-1.5">
+          <span id="sync-status-dot" class="w-2 h-2 rounded-full bg-white/70"></span>
+          <span id="sync-status-label">ربط Google Sheet</span>
+        </button>
+        <button id="toggle-hidden-btn" type="button" class="px-3.5 py-2 rounded-xl bg-white/10 hover:bg-white/20 border border-white/15 text-white font-bold cursor-pointer transition">
+          <span id="hidden-count-label">المخفية (0)</span>
+        </button>
+        <button id="clear-all-btn" type="button" class="px-3.5 py-2 rounded-xl bg-rose-500/20 hover:bg-rose-500/35 border border-rose-200/30 text-rose-100 font-bold cursor-pointer transition">
+          مسح الكل
+        </button>
+      </div>
+
+      <div class="flex items-center gap-2">
+        <button id="export-csv-btn" type="button" class="px-3.5 py-2 rounded-xl bg-white/15 hover:bg-white/25 border border-white/20 text-white font-bold cursor-pointer transition">
+          تصدير CSV
+        </button>
+        <button id="toggle-presentation-btn" type="button" class="px-4 py-2 rounded-xl bg-white text-[#231B52] hover:bg-teal-50 font-extrabold shadow cursor-pointer transition">
+          عرض الشاشة الكاملة
+        </button>
+      </div>
+    </div>
+
+    <main class="flex-1 grid grid-cols-1 lg:grid-cols-12 gap-5 px-4 sm:px-8 py-3 items-start">
+      <!-- العمود الجانبي: الشعار والباركود على اليمين -->
+      <aside class="lg:col-span-3 glass-panel rounded-3xl overflow-hidden flex flex-col items-center text-center">
+        <div class="brand-bar h-2 w-full"></div>
+        <div class="p-5 sm:p-6 w-full flex flex-col items-center gap-5">
+          <div class="w-full bg-white rounded-2xl px-4 py-4 shadow-sm flex flex-col items-center">
+            <div class="font-display text-lg font-extrabold text-[#3B2F7A]">مجلس التعاونيات</div>
+            <div dir="ltr" class="text-xs font-bold text-[#0E6E64] tracking-wide">Cooperatives Council</div>
+            <div class="brand-bar h-1.5 w-28 rounded-full mt-2.5"></div>
+          </div>
+
+          <div class="p-3.5 rounded-3xl bg-white/15 border border-white/25 w-full flex items-center justify-center">
+            <div id="qr-box" class="w-48 h-48 aspect-square bg-white rounded-2xl p-2.5 shadow-md flex items-center justify-center overflow-hidden"></div>
+          </div>
+
+          <p class="font-display text-base sm:text-lg font-extrabold text-white">امسح الباركود للتصويت</p>
+
+          <div class="w-full pt-3 border-t border-white/15 text-xs text-cyan-100/85 font-semibold space-y-1">
+            <div>إجمالي البطاقات المعروضة: <span id="shown-count-text" class="font-extrabold text-white">0</span></div>
+            <div>اجتماع الجمعية العمومية</div>
+          </div>
+        </div>
+      </aside>
+
+      <section class="lg:col-span-9 space-y-5">
+        <header class="text-center">
+          <h1 class="font-display text-2xl sm:text-4xl font-extrabold text-white tracking-tight">
+            بطاقات تصويت الجمعية العمومية
+          </h1>
+        </header>
+
+        <!-- ملخص القرارات الثلاثة -->
+        <div id="resolutions-summary" class="grid grid-cols-1 md:grid-cols-3 gap-3.5"></div>
+
+        <!-- شريط البحث والترقيم -->
+        <div class="glass-panel rounded-2xl p-3 flex flex-wrap items-center justify-between gap-3">
+          <div class="flex flex-wrap items-center gap-2 text-xs sm:text-sm">
+            <select id="page-size-select" class="px-3 py-2 rounded-xl bg-white text-[#231B52] font-extrabold focus:outline-none cursor-pointer">
+              <option value="48">48 / صفحة</option>
+              <option value="60" selected>60 / صفحة</option>
+              <option value="120">120 / صفحة</option>
+              <option value="all">عرض الكل (300+)</option>
+            </select>
+            <button id="prev-page-btn" type="button" class="px-3 py-2 rounded-xl bg-white/15 hover:bg-white/25 text-white font-bold cursor-pointer">السابقة</button>
+            <span id="page-indicator" class="px-3 py-2 rounded-xl bg-black/25 font-extrabold text-cyan-100">1 / 1</span>
+            <button id="next-page-btn" type="button" class="px-3 py-2 rounded-xl bg-white/15 hover:bg-white/25 text-white font-bold cursor-pointer">التالية</button>
+            <span id="total-cards-badge" class="px-2.5 py-1.5 rounded-xl bg-teal-400/20 text-teal-100 font-extrabold text-xs">0 بطاقة</span>
+          </div>
+
+          <input id="search-input" type="search" placeholder="ابحث باسم التعاونية أو المفوض..." class="w-full sm:w-72 px-4 py-2 rounded-xl bg-white text-[#231B52] placeholder:text-[#3B2F7A]/60 font-bold text-sm focus:outline-none" />
+        </div>
+
+        <!-- شبكة البطاقات -->
+        <div id="cards-grid" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4"></div>
+
+        <!-- حالة الفراغ -->
+        <div id="empty-state" class="hidden glass-panel rounded-3xl p-10 text-center">
+          <p class="font-display text-xl font-bold text-white">لا توجد بطاقات تصويت معروضة حالياً</p>
+          <p class="text-sm text-cyan-100/80 mt-1">امسح الباركود لبدء استقبال أصوات التعاونيات أو اربط جدول Google Sheet.</p>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- نافذة إعداد الباركود -->
+  <div id="qr-modal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-[#0D0A24]/80 backdrop-blur-sm">
+    <div class="glass-panel w-full max-w-md rounded-3xl p-6 shadow-2xl space-y-4">
+      <div class="flex items-center justify-between pb-3 border-b border-white/15">
+        <h2 class="font-display text-lg font-extrabold">إعداد رابط الباركود</h2>
+        <button id="close-qr-modal-btn" type="button" class="w-9 h-9 rounded-xl bg-white/15 hover:bg-white/25 font-bold cursor-pointer">✕</button>
+      </div>
+      <div>
+        <label for="qr-url-input" class="block text-xs font-bold text-cyan-100 mb-1.5">رابط صفحة التصويت</label>
+        <input id="qr-url-input" type="url" dir="ltr" class="w-full px-3.5 py-2.5 rounded-xl bg-white text-[#231B52] font-semibold text-xs text-left focus:outline-none" />
+      </div>
+      <div class="flex flex-wrap items-center gap-2">
+        <button id="save-qr-url-btn" type="button" class="px-4 py-2 rounded-xl bg-white text-[#231B52] font-extrabold text-xs cursor-pointer">حفظ وتحديث</button>
+        <button id="reset-qr-url-btn" type="button" class="px-4 py-2 rounded-xl bg-white/15 hover:bg-white/25 text-white font-bold text-xs cursor-pointer">الرابط التلقائي</button>
+        <button id="copy-qr-url-btn" type="button" class="px-4 py-2 rounded-xl bg-teal-400/25 hover:bg-teal-400/35 text-teal-100 font-bold text-xs cursor-pointer">نسخ الرابط</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- نافذة معاينة منظور التعاونية -->
+  <div id="preview-modal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-[#0D0A24]/80 backdrop-blur-sm">
+    <div class="glass-panel w-full max-w-2xl rounded-3xl overflow-hidden shadow-2xl max-h-[90vh] flex flex-col">
+      <div class="flex items-center justify-between px-6 py-4 border-b border-white/15">
+        <h2 class="font-display text-lg font-extrabold">معاينة صفحة التصويت من منظور التعاونية</h2>
+        <button id="close-preview-modal-btn" type="button" class="w-9 h-9 rounded-xl bg-white/15 hover:bg-white/25 font-bold cursor-pointer">✕</button>
+      </div>
+      <iframe id="preview-iframe" title="منظور التعاونية" class="w-full flex-1 min-h-[520px] bg-[#1B1542]"></iframe>
+    </div>
+  </div>
+
+  <!-- نافذة ربط Google Sheet -->
+  <div id="sync-modal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-[#0D0A24]/80 backdrop-blur-sm">
+    <div class="glass-panel w-full max-w-xl rounded-3xl p-6 shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto">
+      <div class="flex items-center justify-between pb-3 border-b border-white/15">
+        <h2 class="font-display text-lg font-extrabold">ربط Google Sheet (Apps Script)</h2>
+        <button id="close-sync-modal-btn" type="button" class="w-9 h-9 rounded-xl bg-white/15 hover:bg-white/25 font-bold cursor-pointer">✕</button>
+      </div>
+      <p class="text-xs sm:text-sm text-cyan-100/90 leading-relaxed">
+        ألصق رابط <strong class="text-white">Web App</strong> الخاص بـ Google Apps Script لحفظ الأصوات ومنع التصويت المكرر ومزامنة شاشة العرض كل 4 ثوانٍ.
+      </p>
+      <div>
+        <label for="sync-url-input" class="block text-xs font-bold text-cyan-100 mb-1.5">رابط Web App</label>
+        <input id="sync-url-input" type="url" dir="ltr" placeholder="https://script.google.com/macros/s/.../exec" class="w-full px-3.5 py-2.5 rounded-xl bg-white text-[#231B52] font-semibold text-xs text-left focus:outline-none" />
+      </div>
+      <div class="flex flex-wrap items-center gap-2">
+        <button id="save-sync-btn" type="button" class="px-4 py-2 rounded-xl bg-white text-[#231B52] font-extrabold text-xs cursor-pointer">حفظ وتفعيل المزامنة</button>
+        <button id="sync-now-btn" type="button" class="px-4 py-2 rounded-xl bg-white/15 hover:bg-white/25 text-white font-bold text-xs cursor-pointer">مزامنة الآن</button>
+        <button id="clear-sync-btn" type="button" class="px-4 py-2 rounded-xl bg-rose-500/25 hover:bg-rose-500/35 text-rose-100 font-bold text-xs cursor-pointer">إلغاء الربط</button>
+      </div>
+      <div class="pt-3 border-t border-white/15">
+        <div class="flex items-center justify-between mb-1.5">
+          <span class="text-xs font-bold text-cyan-100">كود Apps Script الجاهز (مع منع التكرار و LockService):</span>
+          <button id="copy-script-btn" type="button" class="px-3 py-1 rounded-lg bg-white text-[#231B52] font-extrabold text-xs cursor-pointer">نسخ الكود</button>
+        </div>
+        <pre id="apps-script-code" dir="ltr" class="p-3 rounded-2xl bg-[#110D29] text-cyan-50 border border-white/15 text-[11px] overflow-x-auto leading-relaxed select-all">function doPost(e) {
+  const lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  try {
+    const sheet = SpreadsheetApp.getActiveSpreadsheet().getActiveSheet();
+    const data = JSON.parse(e.postData.contents || '{}');
+    const cooperative = String(data.cooperative || '').trim();
+    const delegate = String(data.delegate || '').trim();
+    const r1 = String(data.r1 || '').trim();
+    const r2 = String(data.r2 || '').trim();
+    const r3 = String(data.r3 || '').trim();
+    if (!cooperative || !delegate) {
+      return ContentService.createTextOutput(JSON.stringify({ ok: false, reason: 'missing_fields' }))
+        .setMimeType(ContentService.MimeType.JSON);
+    }
+    const normCoop = cooperative.replace(/\s+/g, ' ').toLowerCase();
+    const lastRow = sheet.getLastRow();
+    if (lastRow > 1) {
+      const existingCoops = sheet.getRange(2, 3, lastRow - 1, 1).getValues();
+      for (let i = 0; i < existingCoops.length; i++) {
+        const existing = String(existingCoops[i][0] || '').replace(/\s+/g, ' ').trim().toLowerCase();
+        if (existing && existing === normCoop) {
+          return ContentService.createTextOutput(JSON.stringify({ ok: false, duplicate: true }))
+            .setMimeType(ContentService.MimeType.JSON);
+        }
+      }
+    }
+    const id = String(data.id || ('v-' + Date.now()));
+    sheet.appendRow([new Date(), id, cooperative, delegate, r1, r2, r3]);
+    return ContentService.createTextOutput(JSON.stringify({ ok: true, id }))
+      .setMimeType(ContentService.MimeType.JSON);
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function doGet() {
+  const sheet = SpreadsheetApp.getActiveSpreadsheet().getActiveSheet();
+  const rows = sheet.getDataRange().getValues();
+  const records = [];
+  const seenCoops = new Set();
+  for (let i = 1; i < rows.length; i++) {
+    const [timestamp, id, cooperative, delegate, r1, r2, r3] = rows[i];
+    const coopStr = String(cooperative || '').trim();
+    const delStr = String(delegate || '').trim();
+    if (coopStr && delStr) {
+      const key = coopStr.replace(/\s+/g, ' ').toLowerCase();
+      if (seenCoops.has(key)) continue;
+      seenCoops.add(key);
+      records.push({
+        id: String(id || ('row-' + i)),
+        cooperative: coopStr,
+        delegate: delStr,
+        r1: String(r1 || 'محايد'),
+        r2: String(r2 || 'محايد'),
+        r3: String(r3 || 'محايد'),
+        timestamp: timestamp ? String(timestamp) : ''
+      });
+    }
+  }
+  records.reverse();
+  return ContentService.createTextOutput(JSON.stringify({ ok: true, records }))
+    .setMimeType(ContentService.MimeType.JSON);
+}</pre>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const RESOLUTIONS = [
+      { key: 'r1', label: 'القرار الأول', title: 'الاطلاع على الإنجازات السابقة للمجلس.' },
+      { key: 'r2', label: 'القرار الثاني', title: 'الاطلاع على إنجازات مركز التدريب التعاوني.' },
+      { key: 'r3', label: 'القرار الثالث', title: 'إعتماد القوائم المالية لمجلس التعاونيات للأعوام (2023-2024-2025)' }
+    ];
+    const VOTE_OPTIONS = ['موافق', 'غير موافق', 'محايد'];
+
+    const STORAGE_RECORDS = 'council_ga_votes_v1';
+    const STORAGE_QR_URL = 'council_ga_qr_url_v1';
+    const STORAGE_SYNC_URL = 'council_ga_sync_url_v1';
+
+    const LocalQRGenerator = (() => {
+      const EXP = new Array(256), LOG = new Array(256);
+      let x = 1;
+      for (let i = 0; i < 255; i++) { EXP[i] = x; LOG[x] = i; x <<= 1; if (x & 0x100) x ^= 0x11d; }
+      for (let i = 255; i < 512; i++) EXP[i] = EXP[i - 255];
+      const gfMul = (a, b) => (a === 0 || b === 0 ? 0 : EXP[(LOG[a] + LOG[b]) % 255]);
+      function rsEncode(dataBytes, ecLen) {
+        let poly = [1];
+        for (let i = 0; i < ecLen; i++) {
+          const next = new Array(poly.length + 1).fill(0);
+          for (let j = 0; j < poly.length; j++) { next[j] ^= poly[j]; next[j + 1] ^= gfMul(poly[j], EXP[i]); }
+          poly = next;
+        }
+        const rem = new Array(ecLen).fill(0);
+        for (let i = 0; i < dataBytes.length; i++) {
+          const factor = dataBytes[i] ^ rem[0];
+          rem.shift(); rem.push(0);
+          for (let j = 0; j < ecLen; j++) rem[j] ^= gfMul(genSafe(poly, j + 1), factor);
+        }
+        return rem;
+      }
+      function genSafe(poly, idx) { return poly[idx] || 0; }
+      function createMatrix(text) {
+        const size = 29;
+        const matrix = Array.from({ length: size }, () => Array(size).fill(null));
+        const isFunc = Array.from({ length: size }, () => Array(size).fill(false));
+        const setMod = (r, c, dark) => { if (r >= 0 && r < size && c >= 0 && c < size) { matrix[r][c] = Boolean(dark); isFunc[r][c] = true; } };
+        const drawFinder = (top, left) => {
+          for (let r = -1; r <= 7; r++) for (let c = -1; c <= 7; c++) {
+            const inOuter = r === 0 || r === 6 || c === 0 || c === 6;
+            const inInner = r >= 2 && r <= 4 && c >= 2 && c <= 4;
+            setMod(top + r, left + c, inOuter || inInner);
+          }
+        };
+        drawFinder(0, 0); drawFinder(0, size - 7); drawFinder(size - 7, 0);
+        for (let i = 8; i < size - 8; i++) { setMod(6, i, i % 2 === 0); setMod(i, 6, i % 2 === 0); }
+        setMod(21, 8, true);
+        const bytes = Array.from(new TextEncoder().encode(text || 'https://example.com')).slice(0, 53);
+        const bits = [];
+        const pushBits = (v, l) => { for (let i = l - 1; i >= 0; i--) bits.push((v >> i) & 1); };
+        pushBits(0b0100, 4); pushBits(bytes.length, 8); bytes.forEach((b) => pushBits(b, 8));
+        pushBits(0, Math.min(4, 55 * 8 - bits.length));
+        while (bits.length % 8 !== 0) bits.push(0);
+        const data = [];
+        for (let i = 0; i < bits.length; i += 8) {
+          let v = 0; for (let j = 0; j < 8; j++) v = (v << 1) | bits[i + j]; data.push(v);
+        }
+        const pads = [0xec, 0x11];
+        while (data.length < 55) data.push(pads[data.length % 2]);
+        const codewords = data.concat(rsEncode(data, 15));
+        const stream = [];
+        codewords.forEach((cw) => { for (let b = 7; b >= 0; b--) stream.push((cw >> b) & 1); });
+        let pos = 0, up = true;
+        for (let col = size - 1; col > 0; col -= 2) {
+          if (col === 6) col = 5;
+          for (let i = 0; i < size; i++) {
+            const row = up ? size - 1 - i : i;
+            for (let cOff = 0; cOff <= 1; cOff++) {
+              const c = col - cOff;
+              if (isFunc[row][c]) continue;
+              const bit = pos < stream.length ? stream[pos++] : 0;
+              matrix[row][c] = ((row + c) % 2 === 0 ? (bit ^ 1) : bit) === 1;
+            }
+          }
+          up = !up;
+        }
+        return matrix;
+      }
+      function renderToContainer(container, text) {
+        const size = 29, qz = 2, total = size + qz * 2;
+        const matrix = createMatrix(text);
+        const svgNS = 'http://www.w3.org/2000/svg';
+        const svg = document.createElementNS(svgNS, 'svg');
+        svg.setAttribute('viewBox', `0 0 ${total} ${total}`);
+        svg.setAttribute('width', '100%'); svg.setAttribute('height', '100%');
+        svg.setAttribute('shape-rendering', 'crispEdges');
+        const bg = document.createElementNS(svgNS, 'rect');
+        bg.setAttribute('width', total); bg.setAttribute('height', total); bg.setAttribute('fill', '#FFFFFF');
+        svg.appendChild(bg);
+        for (let r = 0; r < size; r++) for (let c = 0; c < size; c++) {
+          if (!matrix[r][c]) continue;
+          const rect = document.createElementNS(svgNS, 'rect');
+          rect.setAttribute('x', c + qz); rect.setAttribute('y', r + qz); rect.setAttribute('width', 1); rect.setAttribute('height', 1);
+          rect.setAttribute('fill', '#231B52');
+          svg.appendChild(rect);
+        }
+        container.innerHTML = '';
+        container.appendChild(svg);
+      }
+      return { renderToContainer };
+    })();
+
+    function isVoteMode() {
+      const p = new URLSearchParams(window.location.search);
+      return p.get('vote') === '1' || window.location.hash === '#vote';
+    }
+    function normalizeCoopKey(name) {
+      return String(name || '').replace(/\s+/g, ' ').trim().toLowerCase();
+    }
+    function normalizeRecord(rec) {
+      const cooperative = String(rec.cooperative || '').trim();
+      const delegate = String(rec.delegate || '').trim();
+      return {
+        id: String(rec.id || ('v-' + Math.random().toString(36).slice(2, 8))),
+        cooperative,
+        delegate,
+        r1: rec.r1 || 'محايد',
+        r2: rec.r2 || 'محايد',
+        r3: rec.r3 || 'محايد',
+        timestamp: String(rec.timestamp || ''),
+        hidden: Boolean(rec.hidden),
+        _coopKey: normalizeCoopKey(cooperative),
+        _search: `${cooperative} ${delegate}`.toLowerCase()
+      };
+    }
+    function loadStoredRecords() {
+      try {
+        const raw = localStorage.getItem(STORAGE_RECORDS);
+        if (!raw) return [];
+        const parsed = JSON.parse(raw);
+        if (!Array.isArray(parsed)) return [];
+        const seen = new Set(), out = [];
+        for (const item of parsed) {
+          const norm = normalizeRecord(item);
+          if (!norm._coopKey || seen.has(norm._coopKey)) continue;
+          seen.add(norm._coopKey);
+          out.push(norm);
+        }
+        return out;
+      } catch (_) { return []; }
+    }
+    function saveRecords() {
+      try {
+        const s = JSON.stringify(state.records);
+        if (s.length < 4800000) localStorage.setItem(STORAGE_RECORDS, s);
+      } catch (_) {}
+    }
+    function buildDefaultVoteUrl(syncUrl) {
+      try {
+        const u = new URL(window.location.href);
+        u.hash = ''; u.search = '';
+        u.searchParams.set('vote', '1');
+        if (syncUrl) u.searchParams.set('sync', syncUrl);
+        return u.toString();
+      } catch (_) {
+        return syncUrl ? `?vote=1&sync=${encodeURIComponent(syncUrl)}` : '?vote=1';
+      }
+    }
+
+    const state = {
+      records: [],
+      showHidden: false,
+      search: '',
+      page: 1,
+      pageSize: 60,
+      syncUrl: '',
+      qrUrl: '',
+      presentation: false,
+      clearConfirmArmed: false
+    };
+
+    let toastTimer = null, pollTimer = null, searchTimer = null, activeFetchController = null;
+
+    const el = {
+      voteView: document.getElementById('vote-only-view'),
+      dashboardView: document.getElementById('dashboard-view'),
+      guestVoteForm: document.getElementById('guest-vote-form'),
+      coopInput: document.getElementById('coop-input'),
+      delegateInput: document.getElementById('delegate-input'),
+      voteResContainer: document.getElementById('vote-resolutions-container'),
+      voteFormError: document.getElementById('vote-form-error'),
+      submitVoteBtn: document.getElementById('submit-vote-btn'),
+      voteSuccessBox: document.getElementById('vote-success-box'),
+      voteAgainBtn: document.getElementById('vote-again-btn'),
+      summary: document.getElementById('resolutions-summary'),
+      cardsGrid: document.getElementById('cards-grid'),
+      emptyState: document.getElementById('empty-state'),
+      searchInput: document.getElementById('search-input'),
+      pageSizeSelect: document.getElementById('page-size-select'),
+      prevPageBtn: document.getElementById('prev-page-btn'),
+      nextPageBtn: document.getElementById('next-page-btn'),
+      pageIndicator: document.getElementById('page-indicator'),
+      totalCardsBadge: document.getElementById('total-cards-badge'),
+      shownCountText: document.getElementById('shown-count-text'),
+      hiddenCountLabel: document.getElementById('hidden-count-label'),
+      toggleHiddenBtn: document.getElementById('toggle-hidden-btn'),
+      clearAllBtn: document.getElementById('clear-all-btn'),
+      exportCsvBtn: document.getElementById('export-csv-btn'),
+      togglePresentationBtn: document.getElementById('toggle-presentation-btn'),
+      exitPresentationBtn: document.getElementById('exit-presentation-btn'),
+      openVotePageBtn: document.getElementById('open-vote-page-btn'),
+      qrBox: document.getElementById('qr-box'),
+      qrModal: document.getElementById('qr-modal'),
+      openQrModalBtn: document.getElementById('open-qr-modal-btn'),
+      closeQrModalBtn: document.getElementById('close-qr-modal-btn'),
+      qrUrlInput: document.getElementById('qr-url-input'),
+      saveQrUrlBtn: document.getElementById('save-qr-url-btn'),
+      resetQrUrlBtn: document.getElementById('reset-qr-url-btn'),
+      copyQrUrlBtn: document.getElementById('copy-qr-url-btn'),
+      previewModal: document.getElementById('preview-modal'),
+      previewCoopBtn: document.getElementById('preview-coop-btn'),
+      closePreviewModalBtn: document.getElementById('close-preview-modal-btn'),
+      previewIframe: document.getElementById('preview-iframe'),
+      syncModal: document.getElementById('sync-modal'),
+      openSyncModalBtn: document.getElementById('open-sync-modal-btn'),
+      closeSyncModalBtn: document.getElementById('close-sync-modal-btn'),
+      syncUrlInput: document.getElementById('sync-url-input'),
+      saveSyncBtn: document.getElementById('save-sync-btn'),
+      syncNowBtn: document.getElementById('sync-now-btn'),
+      clearSyncBtn: document.getElementById('clear-sync-btn'),
+      copyScriptBtn: document.getElementById('copy-script-btn'),
+      appsScriptCode: document.getElementById('apps-script-code'),
+      syncStatusDot: document.getElementById('sync-status-dot'),
+      syncStatusLabel: document.getElementById('sync-status-label'),
+      toastBanner: document.getElementById('toast-banner'),
+      toastText: document.getElementById('toast-text')
+    };
+
+    function showToast(msg) {
+      el.toastText.textContent = msg;
+      el.toastBanner.classList.remove('opacity-0', '-translate-y-3');
+      el.toastBanner.classList.add('opacity-100', 'translate-y-0');
+      if (toastTimer) clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => {
+        el.toastBanner.classList.remove('opacity-100', 'translate-y-0');
+        el.toastBanner.classList.add('opacity-0', '-translate-y-3');
+      }, 2400);
+    }
+
+    function copyText(text) {
+      try {
+        const ta = document.createElement('textarea');
+        ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
+        document.body.appendChild(ta); ta.select(); document.execCommand('copy'); document.body.removeChild(ta);
+        showToast('تم النسخ بنجاح');
+      } catch (_) { showToast('تعذر النسخ'); }
+    }
+
+    function buildVoteFormResolutions() {
+      el.voteResContainer.innerHTML = RESOLUTIONS.map((res) => `
+        <div class="rounded-2xl bg-white/10 border border-white/15 p-4 space-y-2.5">
+          <div class="text-xs font-extrabold text-teal-200">${res.label}</div>
+          <div class="text-sm font-bold text-white leading-snug">${res.title}</div>
+          <div class="grid grid-cols-3 gap-2 pt-1">
+            ${VOTE_OPTIONS.map((opt) => `
+              <label class="cursor-pointer">
+                <input type="radio" name="${res.key}" value="${opt}" required class="peer sr-only" />
+                <div class="py-2 px-2 rounded-xl bg-white/10 border border-white/20 text-center text-xs sm:text-sm font-extrabold text-white peer-checked:bg-white peer-checked:text-[#231B52] transition">${opt}</div>
+              </label>
+            `).join('')}
+          </div>
+        </div>
+      `).join('');
+    }
+
+    function badgeClass(val) {
+      if (val === 'موافق') return 'bg-emerald-400/25 text-emerald-100 border border-emerald-200/40';
+      if (val === 'غير موافق') return 'bg-rose-400/25 text-rose-100 border border-rose-200/40';
+      return 'bg-white/15 text-cyan-100 border border-white/25';
+    }
+
+    function renderSummary(visibleRecords) {
+      const total = visibleRecords.length;
+      const counts = {
+        r1: { موافق: 0, 'غير موافق': 0, محايد: 0 },
+        r2: { موافق: 0, 'غير موافق': 0, محايد: 0 },
+        r3: { موافق: 0, 'غير موافق': 0, محايد: 0 }
+      };
+      for (let i = 0; i < total; i++) {
+        const r = visibleRecords[i];
+        if (counts.r1[r.r1] !== undefined) counts.r1[r.r1]++;
+        if (counts.r2[r.r2] !== undefined) counts.r2[r.r2]++;
+        if (counts.r3[r.r3] !== undefined) counts.r3[r.r3]++;
+      }
+      const pct = (n) => (total ? Math.round((n / total) * 100) : 0);
+      el.summary.innerHTML = RESOLUTIONS.map((res) => {
+        const c = counts[res.key];
+        return `
+          <div class="glass-panel rounded-2xl p-4 flex flex-col justify-between gap-3">
+            <div>
+              <div class="flex items-center justify-between text-xs font-extrabold text-teal-200">
+                <span>${res.label}</span>
+                <span>${total} مصوّت</span>
+              </div>
+              <div class="text-sm font-bold text-white mt-1 leading-snug">${res.title}</div>
+            </div>
+            <div class="flex flex-wrap gap-1.5 text-[11px] font-extrabold">
+              <span class="px-2.5 py-1 rounded-full bg-emerald-400/25 text-emerald-100">موافق ${c['موافق']} (${pct(c['موافق'])}%)</span>
+              <span class="px-2.5 py-1 rounded-full bg-white/15 text-cyan-100">محايد ${c['محايد']} (${pct(c['محايد'])}%)</span>
+              <span class="px-2.5 py-1 rounded-full bg-rose-400/25 text-rose-100">غير موافق ${c['غير موافق']} (${pct(c['غير موافق'])}%)</span>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function buildCardElement(rec) {
+      const article = document.createElement('article');
+      article.className = 'vote-card p-5 flex flex-col justify-between gap-4';
+
+      const header = document.createElement('div');
+      header.className = 'pb-3 border-b border-white/15 flex items-start justify-between gap-2';
+
+      const info = document.createElement('div');
+      info.className = 'min-w-0';
+      const coop = document.createElement('h3');
+      coop.className = 'font-display text-base sm:text-lg font-extrabold text-white truncate';
+      coop.textContent = rec.cooperative;
+      const del = document.createElement('p');
+      del.className = 'text-xs sm:text-sm font-bold text-cyan-100/90 mt-0.5 truncate';
+      del.textContent = `المفوض: ${rec.delegate}`;
+      info.append(coop, del);
+
+      const hideBtn = document.createElement('button');
+      hideBtn.type = 'button';
+      hideBtn.dataset.action = 'toggle-hide';
+      hideBtn.dataset.id = rec.id;
+      hideBtn.className = 'px-2.5 py-1 rounded-lg bg-white/15 hover:bg-white/25 text-white text-[11px] font-bold cursor-pointer shrink-0';
+      hideBtn.textContent = rec.hidden ? 'إرجاع' : 'إخفاء';
+
+      header.append(info, hideBtn);
+
+      const list = document.createElement('div');
+      list.className = 'space-y-2.5';
+      for (const res of RESOLUTIONS) {
+        const val = rec[res.key] || 'محايد';
+        const row = document.createElement('div');
+        row.className = 'rounded-xl bg-black/20 px-3 py-2.5 flex items-center justify-between gap-3';
+        const title = document.createElement('span');
+        title.className = 'text-xs font-bold text-white leading-snug';
+        title.textContent = `${res.label}: ${res.title}`;
+        const badge = document.createElement('span');
+        badge.className = `px-3 py-1 rounded-full text-xs font-extrabold shrink-0 ${badgeClass(val)}`;
+        badge.textContent = val;
+        row.append(title, badge);
+        list.appendChild(row);
+      }
+
+      article.append(header, list);
+      return article;
+    }
+
+    function render() {
+      const visibleAll = state.records.filter((r) => !r.hidden);
+      const hiddenAll = state.records.filter((r) => r.hidden);
+      el.hiddenCountLabel.textContent = `المخفية (${hiddenAll.length})`;
+      renderSummary(visibleAll);
+
+      const baseList = state.showHidden ? hiddenAll : visibleAll;
+      const q = state.search.trim().toLowerCase();
+      const filtered = q ? baseList.filter((r) => r._search.includes(q)) : baseList;
+
+      const totalFiltered = filtered.length;
+      const isAll = state.pageSize === 'all';
+      const perPage = isAll ? Math.max(totalFiltered, 1) : Number(state.pageSize);
+      const totalPages = isAll ? 1 : Math.max(1, Math.ceil(totalFiltered / perPage));
+      if (state.page > totalPages) state.page = totalPages;
+
+      const start = isAll ? 0 : (state.page - 1) * perPage;
+      const slice = filtered.slice(start, start + perPage);
+
+      el.totalCardsBadge.textContent = `${totalFiltered} بطاقة`;
+      el.shownCountText.textContent = String(totalFiltered);
+      el.pageIndicator.textContent = `${state.page} / ${totalPages}`;
+      el.prevPageBtn.disabled = state.page <= 1;
+      el.nextPageBtn.disabled = state.page >= totalPages;
+
+      if (slice.length === 0) {
+        el.cardsGrid.innerHTML = '';
+        el.emptyState.classList.remove('hidden');
+        return;
+      }
+
+      el.emptyState.classList.add('hidden');
+      const frag = document.createDocumentFragment();
+      for (let i = 0; i < slice.length; i++) frag.appendChild(buildCardElement(slice[i]));
+      el.cardsGrid.innerHTML = '';
+      el.cardsGrid.appendChild(frag);
+    }
+
+    function refreshQr() {
+      const url = state.qrUrl || buildDefaultVoteUrl(state.syncUrl);
+      LocalQRGenerator.renderToContainer(el.qrBox, url);
+      el.openVotePageBtn.href = url;
+      if (document.activeElement !== el.qrUrlInput) el.qrUrlInput.value = url;
+    }
+
+    function updateSyncBadge(connected) {
+      if (!state.syncUrl) {
+        el.syncStatusDot.className = 'w-2 h-2 rounded-full bg-white/70';
+        el.syncStatusLabel.textContent = 'ربط Google Sheet';
+      } else {
+        el.syncStatusDot.className = connected ? 'w-2 h-2 rounded-full bg-emerald-300' : 'w-2 h-2 rounded-full bg-amber-300';
+        el.syncStatusLabel.textContent = connected ? 'متصل مباشر' : 'مزامنة مفعّلة';
+      }
+    }
+
+    async function sendVoteToRemote(rec) {
+      if (!state.syncUrl) return;
+      try {
+        await fetch(state.syncUrl, {
+          method: 'POST',
+          mode: 'no-cors',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify(rec)
+        });
+      } catch (_) {}
+    }
+
+    async function fetchRemoteVotes(showFeedback = false) {
+      if (!state.syncUrl || isVoteMode()) return;
+      if (activeFetchController) activeFetchController.abort();
+      activeFetchController = new AbortController();
+      try {
+        const sep = state.syncUrl.includes('?') ? '&' : '?';
+        const res = await fetch(`${state.syncUrl}${sep}_t=${Date.now()}`, {
+          cache: 'no-store',
+          signal: activeFetchController.signal
+        });
+        if (!res.ok) throw new Error('bad status');
+        const data = await res.json();
+        if (!data || !Array.isArray(data.records)) return;
+
+        const hiddenIds = new Set(state.records.filter((r) => r.hidden).map((r) => r.id));
+        const seen = new Set(), deduped = [];
+        for (const raw of data.records) {
+          const norm = normalizeRecord(raw);
+          if (!norm._coopKey || seen.has(norm._coopKey)) continue;
+          seen.add(norm._coopKey);
+          norm.hidden = hiddenIds.has(norm.id);
+          deduped.push(norm);
+        }
+        state.records = deduped;
+        saveRecords();
+        render();
+        updateSyncBadge(true);
+        if (showFeedback) showToast('تمت المزامنة مع Google Sheet');
+      } catch (err) {
+        if (err && err.name === 'AbortError') return;
+        updateSyncBadge(false);
+        if (showFeedback) showToast('تعذر جلب البيانات، تحقق من الرابط');
+      }
+    }
+
+    function startPolling() {
+      if (pollTimer) clearInterval(pollTimer);
+      updateSyncBadge(false);
+      if (!state.syncUrl || isVoteMode()) return;
+      fetchRemoteVotes(false);
+      pollTimer = setInterval(() => fetchRemoteVotes(false), 4000);
+    }
+
+    // أحداث صفحة التصويت المختصرة
+    el.guestVoteForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const cooperative = el.coopInput.value.trim();
+      const delegate = el.delegateInput.value.trim();
+      const r1 = el.guestVoteForm.querySelector('input[name="r1"]:checked')?.value;
+      const r2 = el.guestVoteForm.querySelector('input[name="r2"]:checked')?.value;
+      const r3 = el.guestVoteForm.querySelector('input[name="r3"]:checked')?.value;
+
+      if (!cooperative || !delegate || !r1 || !r2 || !r3) {
+        el.voteFormError.textContent = 'يرجى تعبئة اسم التعاونية واسم المفوض والاختيار في جميع القرارات الثلاثة.';
+        el.voteFormError.classList.remove('hidden');
+        return;
+      }
+
+      const coopKey = normalizeCoopKey(cooperative);
+      const current = loadStoredRecords();
+      if (current.some((r) => r._coopKey === coopKey)) {
+        el.voteFormError.textContent = 'تم تسجيل تصويت هذه التعاونية مسبقاً، ولا يُسمح بالتصويت المكرر.';
+        el.voteFormError.classList.remove('hidden');
+        return;
+      }
+
+      el.voteFormError.classList.add('hidden');
+      el.submitVoteBtn.disabled = true;
+
+      const rec = normalizeRecord({
+        id: 'v-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6),
+        cooperative, delegate, r1, r2, r3,
+        timestamp: new Date().toISOString(),
+        hidden: false
+      });
+
+      current.unshift(rec);
+      try { localStorage.setItem(STORAGE_RECORDS, JSON.stringify(current)); } catch (_) {}
+      await sendVoteToRemote(rec);
+
+      el.submitVoteBtn.disabled = false;
+      el.guestVoteForm.classList.add('hidden');
+      el.voteSuccessBox.classList.remove('hidden');
+    });
+
+    el.voteAgainBtn.addEventListener('click', () => {
+      el.guestVoteForm.reset();
+      el.voteSuccessBox.classList.add('hidden');
+      el.guestVoteForm.classList.remove('hidden');
+      el.coopInput.focus();
+    });
+
+    // أحداث الشاشة الرئيسية
+    el.cardsGrid.addEventListener('click', (e) => {
+      const btn = e.target.closest('button[data-action="toggle-hide"]');
+      if (!btn) return;
+      const rec = state.records.find((r) => r.id === btn.dataset.id);
+      if (!rec) return;
+      rec.hidden = !rec.hidden;
+      saveRecords();
+      render();
+      showToast(rec.hidden ? 'تم إخفاء البطاقة' : 'تم إرجاع البطاقة');
+    });
+
+    el.toggleHiddenBtn.addEventListener('click', () => { state.showHidden = !state.showHidden; state.page = 1; render(); });
+    el.searchInput.addEventListener('input', () => {
+      clearTimeout(searchTimer);
+      searchTimer = setTimeout(() => { state.search = el.searchInput.value; state.page = 1; render(); }, 140);
+    });
+    el.pageSizeSelect.addEventListener('change', () => { state.pageSize = el.pageSizeSelect.value; state.page = 1; render(); });
+    el.prevPageBtn.addEventListener('click', () => { if (state.page > 1) { state.page--; render(); } });
+    el.nextPageBtn.addEventListener('click', () => { state.page++; render(); });
+
+    el.clearAllBtn.addEventListener('click', () => {
+      if (!state.clearConfirmArmed) {
+        state.clearConfirmArmed = true;
+        el.clearAllBtn.textContent = 'تأكيد المسح؟';
+        showToast('اضغط مسح الكل مرة أخرى للتأكيد');
+        setTimeout(() => { state.clearConfirmArmed = false; el.clearAllBtn.textContent = 'مسح الكل'; }, 4000);
+        return;
+      }
+      state.clearConfirmArmed = false;
+      el.clearAllBtn.textContent = 'مسح الكل';
+      state.records = [];
+      saveRecords();
+      render();
+      showToast('تم مسح جميع البطاقات المحلية');
+    });
+
+    el.exportCsvBtn.addEventListener('click', () => {
+      const rows = [['التعاونية', 'المفوض', 'القرار الأول', 'القرار الثاني', 'القرار الثالث', 'الحالة']];
+      for (const r of state.records) {
+        rows.push([r.cooperative, r.delegate, r.r1, r.r2, r.r3, r.hidden ? 'مخفية' : 'معروضة']);
+      }
+      const csv = '\uFEFF' + rows.map((row) => row.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(',')).join('\n');
+      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = 'general_assembly_votes.csv';
+      a.click();
+    });
+
+    el.togglePresentationBtn.addEventListener('click', async () => {
+      state.presentation = !state.presentation;
+      document.body.classList.toggle('presentation-mode', state.presentation);
+      try {
+        if (state.presentation && document.documentElement.requestFullscreen) await document.documentElement.requestFullscreen();
+        else if (!state.presentation && document.fullscreenElement) await document.exitFullscreen();
+      } catch (_) {}
+    });
+    el.exitPresentationBtn.addEventListener('click', () => { state.presentation = false; document.body.classList.remove('presentation-mode'); });
+
+    // نافذة الباركود
+    el.openQrModalBtn.addEventListener('click', () => { el.qrUrlInput.value = state.qrUrl; el.qrModal.classList.remove('hidden'); el.qrModal.classList.add('flex'); });
+    el.closeQrModalBtn.addEventListener('click', () => { el.qrModal.classList.add('hidden'); el.qrModal.classList.remove('flex'); });
+    el.saveQrUrlBtn.addEventListener('click', () => {
+      state.qrUrl = el.qrUrlInput.value.trim() || buildDefaultVoteUrl(state.syncUrl);
+      try { localStorage.setItem(STORAGE_QR_URL, state.qrUrl); } catch (_) {}
+      refreshQr(); showToast('تم تحديث الباركود');
+    });
+    el.resetQrUrlBtn.addEventListener('click', () => {
+      state.qrUrl = buildDefaultVoteUrl(state.syncUrl);
+      try { localStorage.removeItem(STORAGE_QR_URL); } catch (_) {}
+      refreshQr(); showToast('تمت استعادة الرابط التلقائي');
+    });
+    el.copyQrUrlBtn.addEventListener('click', () => copyText(el.qrUrlInput.value.trim() || state.qrUrl));
+
+    // منظور التعاونية
+    el.previewCoopBtn.addEventListener('click', () => {
+      el.previewIframe.src = buildDefaultVoteUrl(state.syncUrl);
+      el.previewModal.classList.remove('hidden');
+      el.previewModal.classList.add('flex');
+    });
+    el.closePreviewModalBtn.addEventListener('click', () => {
+      el.previewModal.classList.add('hidden');
+      el.previewModal.classList.remove('flex');
+      el.previewIframe.src = 'about:blank';
+    });
+
+    // نافذة Google Sheet
+    el.openSyncModalBtn.addEventListener('click', () => { el.syncUrlInput.value = state.syncUrl; el.syncModal.classList.remove('hidden'); el.syncModal.classList.add('flex'); });
+    el.closeSyncModalBtn.addEventListener('click', () => { el.syncModal.classList.add('hidden'); el.syncModal.classList.remove('flex'); });
+    el.saveSyncBtn.addEventListener('click', async () => {
+      state.syncUrl = el.syncUrlInput.value.trim();
+      try { localStorage.setItem(STORAGE_SYNC_URL, state.syncUrl); } catch (_) {}
+      state.qrUrl = buildDefaultVoteUrl(state.syncUrl);
+      try { localStorage.setItem(STORAGE_QR_URL, state.qrUrl); } catch (_) {}
+      refreshQr(); startPolling();
+      showToast(state.syncUrl ? 'تم حفظ الربط وتحديث الباركود' : 'تم إلغاء الربط');
+      if (state.syncUrl) await fetchRemoteVotes(true);
+    });
+    el.syncNowBtn.addEventListener('click', async () => {
+      state.syncUrl = el.syncUrlInput.value.trim() || state.syncUrl;
+      startPolling(); await fetchRemoteVotes(true);
+    });
+    el.clearSyncBtn.addEventListener('click', () => {
+      state.syncUrl = ''; el.syncUrlInput.value = '';
+      try { localStorage.removeItem(STORAGE_SYNC_URL); } catch (_) {}
+      state.qrUrl = buildDefaultVoteUrl('');
+      refreshQr(); startPolling(); showToast('تم إلغاء الربط');
+    });
+    el.copyScriptBtn.addEventListener('click', () => copyText(el.appsScriptCode.textContent.trim()));
+
+    window.addEventListener('DOMContentLoaded', () => {
+      buildVoteFormResolutions();
+      const querySync = new URLSearchParams(window.location.search).get('sync')?.trim() || '';
+      if (querySync) {
+        state.syncUrl = querySync;
+        try { localStorage.setItem(STORAGE_SYNC_URL, querySync); } catch (_) {}
+      } else {
+        try { state.syncUrl = localStorage.getItem(STORAGE_SYNC_URL) || ''; } catch (_) {}
+      }
+
+      if (isVoteMode()) {
+        el.dashboardView.classList.add('hidden');
+        el.voteView.classList.remove('hidden');
+        el.coopInput.focus();
+        return;
+      }
+
+      try { state.qrUrl = localStorage.getItem(STORAGE_QR_URL) || buildDefaultVoteUrl(state.syncUrl); } catch (_) { state.qrUrl = buildDefaultVoteUrl(state.syncUrl); }
+      state.records = loadStoredRecords();
+      refreshQr();
+      render();
+      startPolling();
+    });
+
+    window.addEventListener('storage', (e) => {
+      if (e.key === STORAGE_RECORDS && !isVoteMode()) {
+        state.records = loadStoredRecords();
+        render();
+      }
+    });
+  </script>
+</body>
+</html>
