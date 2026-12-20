@@ -1095,7 +1095,9 @@ function doGet() {
       buildVoteFormResolutions();
       const params = new URLSearchParams(window.location.search);
       const querySync = (params.get('sync') || '').trim();
-      if (querySync) {
+      const isValidSyncUrl = /^https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]+\/exec$/i.test(querySync);
+
+      if (querySync && isValidSyncUrl) {
         state.syncUrl = querySync;
         try { localStorage.setItem(STORAGE_SYNC_URL, querySync); } catch (_) {}
       } else {
@@ -1110,7 +1112,9 @@ function doGet() {
       }
 
       try { state.qrUrl = (localStorage.getItem(STORAGE_QR_URL) || '').trim(); } catch (_) {}
-      if (!state.qrUrl) state.qrUrl = buildDefaultVoteUrl(state.syncUrl);
+      if (!state.qrUrl || (querySync && isValidSyncUrl)) {
+        state.qrUrl = buildDefaultVoteUrl(state.syncUrl);
+      }
 
       state.records = loadStoredRecords();
       refreshQr();
