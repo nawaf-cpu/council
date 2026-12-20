@@ -150,9 +150,6 @@
           <div class="w-14 h-14 rounded-full bg-teal-400/25 border border-teal-200/50 text-teal-100 flex items-center justify-center mx-auto text-2xl font-extrabold">✓</div>
           <h2 class="font-display text-2xl font-extrabold text-white">تم استلم التصويت بنجاح</h2>
           <p class="text-sm text-cyan-100/90">شكراً لمشاركتكم في اجتماع الجمعية العمومية لمجلس التعاونيات.</p>
-          <button id="vote-again-btn" type="button" class="px-5 py-2.5 rounded-2xl bg-white/15 hover:bg-white/25 text-white border border-white/25 text-sm font-bold cursor-pointer">
-            تسجيل تصويت لتعاونية أخرى
-          </button>
         </div>
       </div>
     </div>
@@ -598,7 +595,6 @@ function doGet(e) {
       voteFormError: document.getElementById('vote-form-error'),
       submitVoteBtn: document.getElementById('submit-vote-btn'),
       voteSuccessBox: document.getElementById('vote-success-box'),
-      voteAgainBtn: document.getElementById('vote-again-btn'),
       summary: document.getElementById('resolutions-summary'),
       cardsGrid: document.getElementById('cards-grid'),
       emptyState: document.getElementById('empty-state'),
@@ -990,13 +986,6 @@ function doGet(e) {
       el.submitVoteBtn.disabled = false;
       el.guestVoteForm.classList.add('hidden');
       el.voteSuccessBox.classList.remove('hidden');
-    });
-
-    el.voteAgainBtn.addEventListener('click', () => {
-      el.guestVoteForm.reset();
-      el.voteSuccessBox.classList.add('hidden');
-      el.guestVoteForm.classList.remove('hidden');
-      el.coopInput.focus();
     });
 
     el.cardsGrid.addEventListener('click', (e) => {
