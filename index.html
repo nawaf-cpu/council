@@ -151,6 +151,13 @@
           <h2 class="font-display text-2xl font-extrabold text-white">تم استلام التصويت بنجاح</h2>
           <p class="text-sm text-cyan-100/90">شكراً لمشاركتكم في اجتماع الجمعية العمومية لمجلس التعاونيات.</p>
         </div>
+
+        <div id="vote-closed-box" class="hidden text-center py-8 space-y-4">
+          <div class="w-14 h-14 rounded-full bg-amber-300/20 border border-amber-200/50 text-amber-100 flex items-center justify-center mx-auto text-2xl font-extrabold">■</div>
+          <h2 class="font-display text-2xl font-extrabold text-white">تم انتهاء التصويت</h2>
+          <p id="vote-closed-timestamp" class="text-sm font-bold text-teal-100 bg-black/25 border border-white/15 rounded-2xl px-4 py-2.5 inline-block"></p>
+          <p class="text-sm text-cyan-100/90">شكراً لكم.</p>
+        </div>
       </div>
     </div>
   </div>
@@ -184,6 +191,9 @@
         </button>
         <button id="toggle-hidden-btn" type="button" data-admin-only="true" class="px-3.5 py-2 rounded-xl bg-white/10 hover:bg-white/20 border border-white/15 text-white font-bold cursor-pointer transition">
           <span id="hidden-count-label">المخفية (0)</span>
+        </button>
+        <button id="toggle-voting-status-btn" type="button" data-admin-only="true" class="px-3.5 py-2 rounded-xl bg-amber-500/25 hover:bg-amber-500/35 border border-amber-200/40 text-amber-100 font-extrabold cursor-pointer transition">
+          إنهاء التصويت
         </button>
         <button id="clear-all-btn" type="button" data-admin-only="true" class="px-3.5 py-2 rounded-xl bg-rose-500/20 hover:bg-rose-500/35 border border-rose-200/30 text-rose-100 font-bold cursor-pointer transition">
           مسح الكل
@@ -437,6 +447,7 @@ function doGet(e) {
     const STORAGE_QR_URL = 'council_ga_qr_url_v1';
     const STORAGE_SYNC_URL = 'council_ga_sync_url_v1';
     const STORAGE_PRINT_LOGO = 'council_ga_print_logo_v1';
+    const STORAGE_VOTING_STATE = 'council_ga_voting_state_v1';
     const SESSION_ADMIN_OK = 'council_ga_admin_unlocked_v1';
     const DEFAULT_SYNC_URL = 'https://script.google.com/macros/s/AKfycbxGfh2y6w_EwxOYNU8yUoUC_ExsOKbe6HdH43oR89OHDuThZF7GDez6XGorCeSClVyi/exec';
     const DEFAULT_COUNCIL_LOGO_SRC = '';
@@ -578,6 +589,8 @@ function doGet(e) {
       syncUrl: '',
       qrUrl: '',
       printLogo: '',
+      votingClosed: false,
+      closedAt: '',
       presentation: false,
       clearConfirmArmed: false,
       unlocked: false
@@ -595,6 +608,8 @@ function doGet(e) {
       voteFormError: document.getElementById('vote-form-error'),
       submitVoteBtn: document.getElementById('submit-vote-btn'),
       voteSuccessBox: document.getElementById('vote-success-box'),
+      voteClosedBox: document.getElementById('vote-closed-box'),
+      voteClosedTimestamp: document.getElementById('vote-closed-timestamp'),
       summary: document.getElementById('resolutions-summary'),
       cardsGrid: document.getElementById('cards-grid'),
       emptyState: document.getElementById('empty-state'),
@@ -607,6 +622,7 @@ function doGet(e) {
       shownCountText: document.getElementById('shown-count-text'),
       hiddenCountLabel: document.getElementById('hidden-count-label'),
       toggleHiddenBtn: document.getElementById('toggle-hidden-btn'),
+      toggleVotingStatusBtn: document.getElementById('toggle-voting-status-btn'),
       logoUploadInput: document.getElementById('logo-upload-input'),
       clearLogoBtn: document.getElementById('clear-logo-btn'),
       clearAllBtn: document.getElementById('clear-all-btn'),
@@ -683,16 +699,23 @@ function doGet(e) {
     }
 
     function openAuthModal() {
-      el.authErrorMsg.classList.add('hidden');
-      el.authUserInput.value = '';
-      el.authPassInput.value = '';
+      if (!el.authModal) return;
+      if (el.authErrorMsg) {
+        el.authErrorMsg.classList.add('hidden');
+        el.authErrorMsg.textContent = '';
+      }
+      if (el.authUserInput) el.authUserInput.value = '';
+      if (el.authPassInput) el.authPassInput.value = '';
       el.authModal.classList.remove('hidden');
       el.authModal.classList.add('flex');
-      el.authUserInput.focus();
+      setTimeout(() => {
+        if (el.authUserInput) el.authUserInput.focus();
+      }, 40);
     }
 
-    function showToast(msg) {
-      el.toastText.textContent = msg;
+    function showToast(message) {
+      if (!el.toastBanner || !el.toastText) return;
+      el.toastText.textContent = message;
       el.toastBanner.classList.remove('opacity-0', '-translate-y-3');
       el.toastBanner.classList.add('opacity-100', 'translate-y-0');
       if (toastTimer) clearTimeout(toastTimer);
@@ -703,43 +726,55 @@ function doGet(e) {
     }
 
     function copyText(text) {
+      if (!text) return;
       try {
         const ta = document.createElement('textarea');
-        ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
-        document.body.appendChild(ta); ta.select(); document.execCommand('copy'); document.body.removeChild(ta);
+        ta.value = text;
+        ta.setAttribute('readonly', '');
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        document.body.removeChild(ta);
         showToast('تم النسخ بنجاح');
-      } catch (_) { showToast('تعذر النسخ'); }
+      } catch (_) {
+        showToast('تعذر النسخ تلقائياً');
+      }
     }
 
     function updateLogoButtons() {
+      const activeLogo = state.printLogo || DEFAULT_COUNCIL_LOGO_SRC;
+      const applyToImg = (imgEl, fallbackId) => {
+        if (!imgEl) return;
+        const fallbackEl = fallbackId ? document.getElementById(fallbackId) : null;
+        if (activeLogo) {
+          imgEl.src = activeLogo;
+          imgEl.classList.remove('hidden');
+          if (fallbackEl) fallbackEl.classList.add('hidden');
+          imgEl.onerror = () => {
+            imgEl.classList.add('hidden');
+            if (fallbackEl) fallbackEl.classList.remove('hidden');
+          };
+        } else {
+          imgEl.removeAttribute('src');
+          imgEl.classList.add('hidden');
+          if (fallbackEl) fallbackEl.classList.remove('hidden');
+        }
+      };
+      applyToImg(el.councilHeaderLogo, 'council-header-fallback');
+      applyToImg(el.voteHeaderLogo, 'vote-header-fallback');
       if (el.clearLogoBtn) {
         el.clearLogoBtn.classList.toggle('hidden', !state.printLogo);
       }
-      const activeLogo = state.printLogo || DEFAULT_COUNCIL_LOGO_SRC;
-      const councilFallback = document.getElementById('council-header-fallback');
-      const voteFallback = document.getElementById('vote-header-fallback');
-
-      [
-        { img: el.councilHeaderLogo, fallback: councilFallback },
-        { img: el.voteHeaderLogo, fallback: voteFallback }
-      ].forEach(({ img, fallback }) => {
-        if (!img) return;
-        if (activeLogo) {
-          img.src = activeLogo;
-          img.classList.remove('hidden');
-          if (fallback) fallback.classList.add('hidden');
-        } else {
-          img.removeAttribute('src');
-          img.classList.add('hidden');
-          if (fallback) fallback.classList.remove('hidden');
-        }
-      });
     }
 
     function updateSyncBadge(connected) {
       if (!el.syncStatusDot || !el.syncStatusLabel) return;
       if (state.syncUrl) {
-        el.syncStatusDot.className = connected ? 'w-2 h-2 rounded-full bg-teal-300' : 'w-2 h-2 rounded-full bg-amber-300';
+        el.syncStatusDot.className = connected
+          ? 'w-2 h-2 rounded-full bg-emerald-300'
+          : 'w-2 h-2 rounded-full bg-amber-300';
         el.syncStatusLabel.textContent = connected ? 'متصل مباشر' : 'مزامنة مفعّلة';
       } else {
         el.syncStatusDot.className = 'w-2 h-2 rounded-full bg-white/70';
@@ -754,32 +789,146 @@ function doGet(e) {
           method: 'POST',
           mode: 'no-cors',
           headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-          body: JSON.stringify(rec)
+          body: JSON.stringify({
+            id: rec.id,
+            cooperative: rec.cooperative,
+            delegate: rec.delegate,
+            r1: rec.r1,
+            r2: rec.r2,
+            r3: rec.r3,
+            timestamp: rec.timestamp
+          })
         });
         return true;
-      } catch (_) { return false; }
+      } catch (_) {
+        return false;
+      }
     }
 
-    function fetchVotesJsonp(url) {
-      return new Promise((resolve, reject) => {
-        const cbName = '__councilVotesCb_' + Date.now() + '_' + Math.floor(Math.random() * 10000);
+    function fetchVotesJsonp(syncUrl) {
+      return new Promise((resolve) => {
+        const cbName = '__gaVotesCb_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7);
         const script = document.createElement('script');
-        const sep = url.includes('?') ? '&' : '?';
-        const timeout = setTimeout(() => { cleanup(); reject(new Error('JSONP timeout')); }, 9000);
+        const timeout = setTimeout(() => {
+          cleanup();
+          resolve(null);
+        }, 12000);
+
         function cleanup() {
           clearTimeout(timeout);
           try { delete window[cbName]; } catch (_) { window[cbName] = undefined; }
-          if (script.parentNode) script.parentNode.removeChild(script);
+          if (script && script.parentNode) script.parentNode.removeChild(script);
         }
-        window[cbName] = (data) => { cleanup(); resolve(data); };
-        script.onerror = () => { cleanup(); reject(new Error('JSONP error')); };
-        script.src = `${url}${sep}callback=${encodeURIComponent(cbName)}&_t=${Date.now()}`;
+
+        window[cbName] = (data) => {
+          cleanup();
+          resolve(data || null);
+        };
+
+        const sep = syncUrl.includes('?') ? '&' : '?';
+        script.src = `${syncUrl}${sep}callback=${encodeURIComponent(cbName)}&_t=${Date.now()}`;
+        script.onerror = () => {
+          cleanup();
+          resolve(null);
+        };
         document.body.appendChild(script);
       });
     }
 
+    function loadVotingState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_VOTING_STATE);
+        if (!raw) return { closed: false, closedAt: '' };
+        const parsed = JSON.parse(raw);
+        return {
+          closed: Boolean(parsed && parsed.closed),
+          closedAt: parsed && parsed.closedAt ? String(parsed.closedAt) : ''
+        };
+      } catch (_) {
+        return { closed: false, closedAt: '' };
+      }
+    }
+
+    function saveVotingState() {
+      try {
+        localStorage.setItem(STORAGE_VOTING_STATE, JSON.stringify({
+          closed: Boolean(state.votingClosed),
+          closedAt: state.closedAt || ''
+        }));
+      } catch (_) {}
+    }
+
+    function formatClosedTimestamp(isoStr) {
+      const date = isoStr ? new Date(isoStr) : new Date();
+      if (Number.isNaN(date.getTime())) return isoStr || '';
+      return date.toLocaleString('ar-SA', {
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+        hour: '2-digit',
+        minute: '2-digit',
+        second: '2-digit'
+      });
+    }
+
+    function applyVotingStatusUI() {
+      if (el.toggleVotingStatusBtn) {
+        if (state.votingClosed) {
+          el.toggleVotingStatusBtn.textContent = 'إعادة فتح التصويت';
+          el.toggleVotingStatusBtn.className = 'px-3.5 py-2 rounded-xl bg-emerald-500/25 hover:bg-emerald-500/35 border border-emerald-200/40 text-emerald-100 font-extrabold cursor-pointer transition';
+        } else {
+          el.toggleVotingStatusBtn.textContent = 'إنهاء التصويت';
+          el.toggleVotingStatusBtn.className = 'px-3.5 py-2 rounded-xl bg-amber-500/25 hover:bg-amber-500/35 border border-amber-200/40 text-amber-100 font-extrabold cursor-pointer transition';
+        }
+      }
+
+      if (!el.guestVoteForm || !el.voteClosedBox) return;
+      const submitted = el.voteSuccessBox && !el.voteSuccessBox.classList.contains('hidden');
+      if (state.votingClosed) {
+        el.guestVoteForm.classList.add('hidden');
+        if (el.voteSuccessBox) el.voteSuccessBox.classList.add('hidden');
+        el.voteClosedBox.classList.remove('hidden');
+        if (el.voteClosedTimestamp) {
+          const formatted = formatClosedTimestamp(state.closedAt);
+          el.voteClosedTimestamp.textContent = formatted ? `تاريخ ووقت انتهاء التصويت: ${formatted}` : 'تم إغلاق التصويت من قِبل الإدارة';
+        }
+      } else {
+        el.voteClosedBox.classList.add('hidden');
+        if (!submitted) {
+          el.guestVoteForm.classList.remove('hidden');
+        }
+      }
+    }
+
+    async function sendVotingStatusToRemote(closed, closedAt) {
+      if (!state.syncUrl) return false;
+      try {
+        await fetch(state.syncUrl, {
+          method: 'POST',
+          mode: 'no-cors',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify({
+            action: 'setVotingStatus',
+            votingClosed: Boolean(closed),
+            closedAt: closedAt || ''
+          })
+        });
+        return true;
+      } catch (_) {
+        return false;
+      }
+    }
+
+    function applyRemoteVotingStatus(data) {
+      if (!data || typeof data.votingClosed !== 'boolean') return;
+      state.votingClosed = data.votingClosed;
+      state.closedAt = data.votingClosed ? String(data.closedAt || state.closedAt || new Date().toISOString()) : '';
+      saveVotingState();
+      applyVotingStatusUI();
+    }
+
     async function fetchRemoteVotes(showFeedback = false) {
-      if (!state.syncUrl || isVoteMode()) return;
+      if (!state.syncUrl) return;
       if (activeFetchController) {
         try { activeFetchController.abort(); } catch (_) {}
       }
@@ -794,7 +943,10 @@ function doGet(e) {
         if (!data || !Array.isArray(data.records)) {
           data = await fetchVotesJsonp(state.syncUrl);
         }
-        if (!data || !Array.isArray(data.records)) return;
+        if (!data) return;
+
+        applyRemoteVotingStatus(data);
+        if (isVoteMode() || !Array.isArray(data.records)) return;
 
         const prevCount = state.records.length;
         const hiddenMap = new Map(state.records.map((r) => [r._coopKey, r.hidden]));
@@ -821,7 +973,7 @@ function doGet(e) {
     function startPolling() {
       if (pollTimer) clearInterval(pollTimer);
       updateSyncBadge(false);
-      if (!state.syncUrl || isVoteMode()) return;
+      if (!state.syncUrl) return;
       fetchRemoteVotes(false);
       pollTimer = setInterval(() => fetchRemoteVotes(false), POLL_INTERVAL_MS);
     }
@@ -949,6 +1101,10 @@ function doGet(e) {
 
     el.guestVoteForm.addEventListener('submit', async (e) => {
       e.preventDefault();
+      if (state.votingClosed) {
+        applyVotingStatusUI();
+        return;
+      }
       const cooperative = el.coopInput.value.trim();
       const delegate = el.delegateInput.value.trim();
       const r1 = el.guestVoteForm.querySelector('input[name="r1"]:checked')?.value;
@@ -1022,6 +1178,26 @@ function doGet(e) {
     });
 
     el.toggleHiddenBtn.addEventListener('click', () => { state.showHidden = !state.showHidden; state.page = 1; render(); });
+
+    el.toggleVotingStatusBtn.addEventListener('click', async () => {
+      if (!state.unlocked) { openAuthModal(); return; }
+      if (!state.votingClosed) {
+        state.votingClosed = true;
+        state.closedAt = new Date().toISOString();
+        saveVotingState();
+        applyVotingStatusUI();
+        await sendVotingStatusToRemote(true, state.closedAt);
+        showToast('تم إنهاء التصويت وإغلاق نموذج التصويت');
+      } else {
+        state.votingClosed = false;
+        state.closedAt = '';
+        saveVotingState();
+        applyVotingStatusUI();
+        await sendVotingStatusToRemote(false, '');
+        showToast('تم إعادة فتح التصويت');
+      }
+    });
+
     el.searchInput.addEventListener('input', () => {
       clearTimeout(searchTimer);
       searchTimer = setTimeout(() => { state.search = el.searchInput.value; state.page = 1; render(); }, 140);
@@ -1277,13 +1453,19 @@ function doGet(e) {
       state.printLogo = loadStoredLogo();
       updateLogoButtons();
 
+      const savedVoting = loadVotingState();
+      state.votingClosed = savedVoting.closed;
+      state.closedAt = savedVoting.closedAt;
+      applyVotingStatusUI();
+
       if (isVoteMode()) {
         document.body.classList.remove('admin-locked');
         el.authModal.classList.add('hidden');
         el.authModal.classList.remove('flex');
         el.dashboardView.classList.add('hidden');
         el.voteView.classList.remove('hidden');
-        el.coopInput.focus();
+        startPolling();
+        if (!state.votingClosed) el.coopInput.focus();
         return;
       }
 
