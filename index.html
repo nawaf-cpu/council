@@ -356,15 +356,35 @@
       </div>
       <div class="pt-3 border-t border-white/15">
         <div class="flex items-center justify-between mb-1.5">
-          <span class="text-xs font-bold text-cyan-100">كود Apps Script الجاهز (جدول مرتب + منع التكرار):</span>
+          <span class="text-xs font-bold text-cyan-100">كود Apps Script الجاهز (جدول مرتب + منع التكرار + حالة التصويت):</span>
           <button id="copy-script-btn" type="button" class="px-3 py-1 rounded-lg bg-white text-[#231B52] font-extrabold text-xs cursor-pointer">نسخ الكود</button>
         </div>
         <pre id="apps-script-code" dir="ltr" class="p-3 rounded-2xl bg-[#110D29] text-cyan-50 border border-white/15 text-[11px] overflow-x-auto leading-relaxed select-all">function doPost(e) {
   const lock = LockService.getScriptLock();
   lock.waitLock(20000);
   try {
-    const sheet = SpreadsheetApp.getActiveSpreadsheet().getActiveSheet();
+    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    const sheet = ss.getActiveSheet();
+    const props = PropertiesService.getScriptProperties();
     const data = JSON.parse(e.postData.contents || '{}');
+
+    if (data.action === 'setVotingStatus') {
+      const closed = Boolean(data.votingClosed);
+      const closedAt = closed ? String(data.closedAt || new Date().toISOString()) : '';
+      props.setProperty('VOTING_CLOSED', closed ? '1' : '0');
+      props.setProperty('VOTING_CLOSED_AT', closedAt);
+      return ContentService.createTextOutput(JSON.stringify({ ok: true, votingClosed: closed, closedAt }))
+        .setMimeType(ContentService.MimeType.JSON);
+    }
+
+    if (props.getProperty('VOTING_CLOSED') === '1') {
+      return ContentService.createTextOutput(JSON.stringify({
+        ok: false,
+        closed: true,
+        closedAt: props.getProperty('VOTING_CLOSED_AT') || ''
+      })).setMimeType(ContentService.MimeType.JSON);
+    }
+
     const cooperative = String(data.cooperative || '').trim();
     const delegate = String(data.delegate || '').trim();
     const r1 = String(data.r1 || 'محايد').trim();
@@ -396,6 +416,9 @@
 
 function doGet(e) {
   const sheet = SpreadsheetApp.getActiveSpreadsheet().getActiveSheet();
+  const props = PropertiesService.getScriptProperties();
+  const votingClosed = props.getProperty('VOTING_CLOSED') === '1';
+  const closedAt = props.getProperty('VOTING_CLOSED_AT') || '';
   const rows = sheet.getDataRange().getValues();
   const records = [];
   const seen = new Set();
@@ -419,7 +442,7 @@ function doGet(e) {
     }
   }
   records.reverse();
-  const payload = JSON.stringify({ ok: true, records });
+  const payload = JSON.stringify({ ok: true, votingClosed, closedAt, records });
   const cb = (e && e.parameter && e.parameter.callback) ? String(e.parameter.callback).replace(/[^A-Za-z0-9_$.]/g, '') : '';
   if (cb) {
     return ContentService.createTextOutput(cb + '(' + payload + ')')
@@ -925,6 +948,22 @@ function doGet(e) {
       state.closedAt = data.votingClosed ? String(data.closedAt || state.closedAt || new Date().toISOString()) : '';
       saveVotingState();
       applyVotingStatusUI();
+    }
+
+    async function checkRemoteVotingStatusOnce() {
+      if (!state.syncUrl) return;
+      try {
+        let data = null;
+        try {
+          const sep = state.syncUrl.includes('?') ? '&' : '?';
+          const res = await fetch(`${state.syncUrl}${sep}_t=${Date.now()}`, { cache: 'no-store' });
+          if (res.ok) data = await res.json();
+        } catch (_) {}
+        if (!data || typeof data.votingClosed !== 'boolean') {
+          data = await fetchVotesJsonp(state.syncUrl);
+        }
+        if (data) applyRemoteVotingStatus(data);
+      } catch (_) {}
     }
 
     async function fetchRemoteVotes(showFeedback = false) {
@@ -1464,6 +1503,7 @@ function doGet(e) {
         el.authModal.classList.remove('flex');
         el.dashboardView.classList.add('hidden');
         el.voteView.classList.remove('hidden');
+        checkRemoteVotingStatusOnce();
         startPolling();
         if (!state.votingClosed) el.coopInput.focus();
         return;
